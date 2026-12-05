@@ -22,7 +22,7 @@ def update_settings(
     body: SettingsUpdate, request: Request, db: Session = Depends(get_db), actor: User = Depends(require("settings.manage"))
 ):
     company = get_company(db)
-    changes = body.model_dump(exclude_unset=True)
+    changes = {k: v for k, v in body.model_dump(exclude_unset=True).items() if getattr(company, k) != v}
     before = {k: getattr(company, k) for k in changes}
     for k, v in changes.items():
         setattr(company, k, v)

@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import engine
-from app.routers import audit_log, auth, customers, dashboard, inspections, media, prices, quotes, settings, sync, users
+from app.routers import audit_log, auth, customers, dashboard, inspections, media, prices, public, quotes, settings, sync, users
 
 s = get_settings()
 app = FastAPI(
@@ -35,7 +35,7 @@ async def security_headers(request, call_next):
 
 
 API = "/api/v1"
-for r in (auth, users, settings, customers, prices, inspections, media, quotes, sync, dashboard, audit_log):
+for r in (public, auth, users, settings, customers, prices, inspections, media, quotes, sync, dashboard, audit_log):
     app.include_router(r.router, prefix=API)
 
 

@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><style>{% include "_base.css" %}</style></head><body>
+<div class="header">
+  <div>{% if logo %}<img src="{{ logo }}">{% else %}<strong style="font-size:16pt;color:{{ company.primary_color }}">{{ company.company_name }}</strong>{% endif %}</div>
+  <div class="company"><strong>{{ company.company_name }}</strong><br>{% if company.address %}{{ company.address }}<br>{% endif %}{% if company.phone %}{{ company.phone }}{% endif %}{% if company.licence_number %}<br>Licence {{ company.licence_number }}{% endif %}</div>
+</div>
+<h1>Fire Safety Inspection Report</h1>
+<div class="muted">Report {{ report_no }}{% if version > 1 %} · version {{ version }}{% endif %}</div>
+<div class="meta">
+  <div><span>Site</span>{{ site.name }}</div><div><span>Customer</span>{{ customer.name }}</div>
+  <div><span>Address</span>{{ site.address }}</div><div><span>Type</span>{{ insp.type|title }}</div>
+  <div><span>Inspected</span>{{ inspected_on }}</div><div><span>Technician</span>{{ technician }}</div>
+  <div><span>Approved by</span>{{ approver }}</div><div><span>Findings</span>{{ findings|length }} ({{ counts.critical }} critical, {{ counts.major }} major, {{ counts.minor }} minor)</div>
+</div>
+<h2>Summary</h2>
+<div class="box">{{ summary or "No summary provided." }}</div>
+<h2>Findings</h2>
+{% for f in findings %}
+<div class="finding">
+  <h3><span class="badge {{ f.severity or 'minor' }}">{{ f.severity or "note" }}</span> &nbsp;{{ (f.category or "Finding")|title }}{% if f.location_text %} — {{ f.location_text }}{% endif %}</h3>
+  <div>{{ f.description or "" }}</div>
+  {% if f.recommended_action %}<div style="margin-top:4px"><strong>Recommended action:</strong> {{ f.recommended_action }}</div>{% endif %}
+  {% if photos.get(f.id) %}<div class="photos">{% for p in photos[f.id] %}<img src="{{ p }}">{% endfor %}</div>{% endif %}
+</div>
+{% else %}
+<p>No deficiencies were found on the day of inspection.</p>
+{% endfor %}
+<p class="small muted" style="margin-top:18px">This report reflects the condition of the inspected systems at the time of inspection. A separate quotation is provided for recommended repairs.</p>
+</body></html>

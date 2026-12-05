@@ -1,12 +1,28 @@
-# Fire Inspection System — Backend
+# Fire Inspection System
 
 AI-assisted inspection reports and repair quotes for fire protection companies.
-A technician captures photos and voice notes on site; the system drafts the report and a
-priced quote; the office reviews, approves and sends it the same day.
+A technician captures photos and voice notes on site, even with no signal. The AI drafts the
+report and a priced quote. The office reviews, approves and emails it the same day, and the
+customer approves the quote from a link.
 
-**Status:** backend v0.1. Build steps 1–6 from the plan are done (foundation, login and roles,
-core records, inspections, AI pipeline, review and approval). Still to build: branded PDFs and
-email sending (step 7), the web app (PWA), and follow-up reminder sending.
+**Status:** v0.2, full stack. Backend, web app (office, technician phone app that works
+offline, customer portal), branded PDFs, email sending, follow-up reminders, and Docker
+deployment for one VPS per client.
+
+| Office review | Technician phone (works offline) | Customer approval |
+|---|---|---|
+| ![](docs/screenshots/03-review-draft.png) | ![](docs/screenshots/technician-phone.png) | ![](docs/screenshots/14-customer-link.png) |
+
+## What each person sees
+
+- **Office / owner (desktop):** dashboard, review queue, AI draft review with photos and
+  voice-note transcripts, price matching, approve and send, quotes, customers & sites,
+  price list import, team, settings (branding, access toggles), audit log.
+- **Technician (phone, installable app):** my jobs, start inspection, add findings with
+  photos (auto-compressed) and voice notes, general notes, submit. Everything is saved on the
+  phone first and uploads when there's signal.
+- **Customer:** an emailed link to view, download and approve or decline the quote, with
+  no login needed. Optional customer-portal logins too.
 
 ## Who can do what
 
@@ -48,17 +64,37 @@ email sending (step 7), the web app (PWA), and follow-up reminder sending.
 FastAPI · PostgreSQL · Redis + RQ worker · MinIO (S3) · faster-whisper · DeepSeek
 (any OpenAI-compatible model) · Caddy (automatic HTTPS) · Docker Compose.
 
-## Run the tests
+## Run it locally
 
 ```bash
-cd backend
-pip install -r requirements-dev.txt
-# needs a Postgres database: postgresql://app:app@localhost:5432/app_test
-pytest -q
+# backend (needs Postgres + Redis running locally)
+cd backend && pip install -r requirements-dev.txt
+export DATABASE_URL=postgresql+psycopg://app:app@localhost:5432/app AI_PROVIDER=fake COOKIE_SECURE=false
+alembic upgrade head && python -m scripts.manage seed-demo
+uvicorn app.main:app --port 8000 &   rq worker default &
+
+# web app
+cd web && npm install && npm run dev        # http://localhost:5173
 ```
 
-56 tests cover each role's permissions, the full job from scheduling to customer acceptance,
-AI guardrails (invented price codes, provider outages), offline sync and quote versioning.
+`seed-demo` creates a demo company with logins `owner@demo.com`, `office@demo.com`,
+`tech@demo.com`, `viewer@demo.com` (password `demo-password-1`), customers, sites, a fire
+protection price list and inspections at different stages. It only runs on an empty database.
+Use it on a demo server for sales calls.
+
+## Tests
+
+```bash
+cd backend && pytest -q      # 62 tests (needs Postgres: app_test database)
+cd web && npm run build      # type-check + build
+```
+
+The backend tests cover every role's permissions, the full job from scheduling to customer
+acceptance, AI guardrails (invented price codes, provider outages), offline sync, quote
+versioning, real PDF rendering, email sending, the public quote link, follow-ups and expiry.
+The web app was also driven end to end in a real browser: office review → approve → send,
+technician capture on a phone screen including going offline mid-inspection, customer
+approval from the emailed link, and live rebranding.
 
 ## Deploy on your VPS (one stack per client)
 
@@ -93,7 +129,13 @@ second provider, and test a restore every month.
 
 **Updates:** `git pull && docker compose up -d --build`. Migrations run before the API starts.
 
-**Demo without an AI key:** set `AI_PROVIDER=fake` for a demo server.
+**Demo without an AI key:** set `AI_PROVIDER=fake` for a demo server, then
+`docker compose exec api python -m scripts.manage seed-demo`.
+
+**Email:** set `SMTP_*` in `.env` (the client's mailbox or a service like Postmark or Brevo).
+Until then, emails are saved in storage under `outbox/` instead of being sent.
+
+The web app is built automatically into the Caddy image (`deploy/Caddy.Dockerfile`).
 
 ## Rebranding for a new client
 
@@ -120,8 +162,12 @@ backend/
   alembic/             database migrations
   scripts/manage.py    server-side admin commands
   tests/
+  app/templates/        report and quote PDF templates (one per client if needed)
+web/                   React + TypeScript installable web app (PWA)
+  src/pages/           office screens, tech/ (phone capture), portal/ (customer)
+  src/offline/         on-phone storage, sync engine, camera + voice capture
 deploy/
-  docker-compose.yml   postgres, redis, minio, migrate, api, worker, caddy
+  docker-compose.yml   postgres, redis, minio, migrate, api, worker, scheduler, caddy (+ web app)
   Caddyfile            HTTPS + routing
   .env.example
   backup.sh
@@ -145,3 +191,6 @@ All routes are under `/api/v1`.
   `POST .../approve · send · new-version · decision`
 - **sync:** `POST /sync/push`, `GET /sync/pull?since=`
 - **dashboard and audit:** `GET /dashboard/summary`, `GET /audit`
+- **documents:** `GET /inspections/{id}/report-pdf`, `GET /quotes/{id}/pdf`
+- **public (no login):** `GET /public/branding`, `GET /public/quotes/{token}`,
+  `POST /public/quotes/{token}/decision`, `GET /public/quotes/{token}/pdf`

@@ -4,6 +4,8 @@
   python -m scripts.manage create-support --email you@yours.com --name "Support"
   python -m scripts.manage set-company    --name "Acme Fire Protection"
   python -m scripts.manage init-storage
+  python -m scripts.manage seed-demo       (empty database only: demo company + logins)
+  python -m scripts.manage run-scheduler   (follow-ups + quote expiry, runs forever)
 
 Passwords are asked for interactively, never passed on the command line."""
 
@@ -48,6 +50,8 @@ def main() -> None:
     sc = sub.add_parser("set-company")
     sc.add_argument("--name", required=True)
     sub.add_parser("init-storage")
+    sub.add_parser("run-scheduler")
+    sub.add_parser("seed-demo")
     a = p.parse_args()
 
     if a.cmd == "create-owner":
@@ -59,6 +63,24 @@ def main() -> None:
         get_company(db).company_name = a.name
         db.commit()
         print(f"Company name set to {a.name}")
+    elif a.cmd == "seed-demo":
+        from scripts.seed_demo import seed
+
+        seed()
+    elif a.cmd == "run-scheduler":
+        import time
+
+        from app.services.delivery import process_due_follow_ups
+
+        print("Scheduler running: follow-up reminders and quote expiry every 10 minutes")
+        while True:
+            try:
+                n = process_due_follow_ups()
+                if n:
+                    print(f"sent {n} follow-up(s)", flush=True)
+            except Exception as e:  # keep running; errors show in docker logs
+                print(f"scheduler error: {e}", flush=True)
+            time.sleep(600)
     elif a.cmd == "init-storage":
         from app.storage import ensure_bucket
 

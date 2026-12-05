@@ -5,10 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, storage
+from app.jobs import enqueue
+from app.services import documents
+from app.services.delivery import send_quote
 from app.db import get_db
 from app.deps import require, require_any, user_can
 from app.models import (
+    Customer,
     FollowUp,
     Inspection,
     InspectionStatus,
@@ -141,14 +145,29 @@ def send(quote_id: uuid.UUID, request: Request, db: Session = Depends(get_db), u
     insp = db.get(Inspection, quote.inspection_id)
     if InspectionStatus(insp.status) not in (InspectionStatus.approved, InspectionStatus.sent):
         raise HTTPException(status.HTTP_409_CONFLICT, "Approve the inspection report before sending its quote")
+    customer = db.get(Customer, quote.customer_id)
+    if not customer.email:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Add an email address for this customer first")
     workflow.move_quote(quote, Q.sent)
     now = utcnow()
     for days in (3, 7):
         db.add(FollowUp(quote_id=quote.id, due_at=now + timedelta(days=days)))
-    # TODO (build step 7): render branded PDF and email it from the client's domain.
-    audit.record(db, "quote.sent", user, "quote", quote.id, request=request)
+    audit.record(db, "quote.sent", user, "quote", quote.id, after={"to": customer.email}, request=request)
     db.commit()
+    enqueue(send_quote, str(quote.id))
     return get_quote(quote.id, request, db, user)
+
+
+@router.get("/{quote_id}/pdf")
+def quote_pdf(quote_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_any("quote.view", "quote.view_own"))):
+    quote = _load(db, user, quote_id)
+    if not quote.pdf_key or Q(quote.status) == Q.draft:
+        pdf = documents.render_quote_pdf(db, quote)
+        key = f"documents/previews/quote-{quote.id}.pdf"
+        storage.put_bytes(key, pdf, "application/pdf")
+    else:
+        key = quote.pdf_key
+    return {"url": storage.presign_get(key)}
 
 
 @router.post("/{quote_id}/new-version", response_model=QuoteWithMargin)

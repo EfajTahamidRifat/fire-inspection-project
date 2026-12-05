@@ -1,0 +1,30 @@
+@page { size: A4; margin: 18mm 16mm 20mm 16mm;
+  @bottom-left { content: "{{ company.company_name }}{% if company.licence_number %} · Licence {{ company.licence_number }}{% endif %}"; font-size: 8pt; color: #6b7280; font-family: "DejaVu Sans", Helvetica, Arial, sans-serif; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #6b7280; font-family: "DejaVu Sans", Helvetica, Arial, sans-serif; } }
+* { box-sizing: border-box; }
+body { font-family: "DejaVu Sans", Helvetica, Arial, sans-serif; font-size: 10pt; color: #111827; line-height: 1.45; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid {{ company.primary_color }}; padding-bottom: 10px; margin-bottom: 16px; }
+.header img { max-height: 56px; max-width: 200px; }
+.company { text-align: right; font-size: 9pt; color: #374151; }
+.company strong { font-size: 11pt; color: {{ company.secondary_color }}; }
+h1 { font-size: 18pt; margin: 0 0 4px; color: {{ company.secondary_color }}; }
+h2 { font-size: 12pt; margin: 18px 0 8px; color: {{ company.primary_color }}; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+.meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; font-size: 9.5pt; margin: 10px 0; }
+.meta div { display: flex; gap: 8px; }
+.meta div span { color: #6b7280; flex: 0 0 104px; }
+table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; border-bottom: 1px solid #d1d5db; padding: 6px 4px; }
+td { border-bottom: 1px solid #f0f0f0; padding: 7px 4px; vertical-align: top; }
+.num { text-align: right; white-space: nowrap; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 8pt; font-weight: bold; text-transform: uppercase; }
+.critical { background: #fee2e2; color: #991b1b; } .major { background: #ffedd5; color: #9a3412; } .minor { background: #e5e7eb; color: #374151; }
+.finding { page-break-inside: avoid; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+.finding h3 { margin: 0 0 4px; font-size: 10.5pt; }
+.photos img { width: 48%; max-height: 190px; object-fit: cover; margin: 6px 1% 0 0; border-radius: 4px; }
+.muted { color: #6b7280; } .small { font-size: 8.5pt; }
+.totals { width: 45%; margin-left: auto; margin-top: 10px; }
+.totals td { border: none; padding: 3px 4px; } .totals .grand td { font-size: 12pt; font-weight: bold; border-top: 2px solid {{ company.primary_color }}; padding-top: 6px; }
+.box { background: #f9fafb; border-left: 3px solid {{ company.primary_color }}; padding: 10px 12px; margin: 12px 0; }
+.accept { margin-top: 16px; padding: 12px; border: 1px dashed {{ company.primary_color }}; border-radius: 6px; }
+.accept a { color: {{ company.primary_color }}; font-weight: bold; }
+.accept .url { font-size: 7.5pt; color: #6b7280; word-break: break-all; overflow-wrap: anywhere; }

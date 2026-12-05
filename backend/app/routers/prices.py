@@ -46,7 +46,10 @@ def create_item(
 ):
     if db.scalar(select(PriceItem).where(PriceItem.code == body.code)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Code already exists")
-    item = PriceItem(**body.model_dump())
+    data = body.model_dump()
+    if not user_can(actor, "margin.view", db):
+        data["unit_cost"] = None
+    item = PriceItem(**data)
     db.add(item)
     db.flush()
     audit.record(db, "price.created", actor, "price_item", item.id, after=body.model_dump(), request=request)
@@ -66,6 +69,8 @@ def update_item(
     if item is None or item.deleted_at:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Price item not found")
     changes = body.model_dump(exclude_unset=True)
+    if not user_can(actor, "margin.view", db):
+        changes.pop("unit_cost", None)  # people who can't see costs can't change them either
     before = {k: getattr(item, k) for k in changes}
     for k, v in changes.items():
         setattr(item, k, v)

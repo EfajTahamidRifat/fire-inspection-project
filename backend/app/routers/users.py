@@ -1,12 +1,13 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.db import get_db
-from app.deps import require
+from app.deps import require, require_any
 from app.models import Customer, RefreshToken, Role, User, utcnow
 from app.schemas import UserCreate, UserOut, UserUpdate
 from app.security import hash_password
@@ -27,6 +28,24 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(require("user.ma
     return db.scalars(
         select(User).where(User.deleted_at.is_(None), User.role != Role.platform_admin).order_by(User.name)
     ).all()
+
+
+class StaffOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    role: str
+
+
+@router.get("/staff", response_model=list[StaffOut])
+def list_staff(db: Session = Depends(get_db), _: User = Depends(require_any("inspection.schedule", "inspection.view_all"))):
+    """Names of people who can be assigned inspections (for the schedule form and job lists)."""
+    rows = db.scalars(
+        select(User).where(
+            User.deleted_at.is_(None), User.active.is_(True),
+            User.role.in_([Role.technician.value, Role.office.value, Role.owner.value]),
+        ).order_by(User.name)
+    ).all()
+    return [StaffOut(id=u.id, name=u.name, role=u.role) for u in rows]
 
 
 @router.post("", response_model=UserOut, status_code=201)

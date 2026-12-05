@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><style>{% include "_base.css" %}</style></head><body>
+<div class="header">
+  <div>{% if logo %}<img src="{{ logo }}">{% else %}<strong style="font-size:16pt;color:{{ company.primary_color }}">{{ company.company_name }}</strong>{% endif %}</div>
+  <div class="company"><strong>{{ company.company_name }}</strong><br>{% if company.address %}{{ company.address }}<br>{% endif %}{% if company.phone %}{{ company.phone }}{% endif %}{% if company.licence_number %}<br>Licence {{ company.licence_number }}{% endif %}</div>
+</div>
+<h1>Repair Quotation</h1>
+<div class="muted">Quote {{ quote.number }}{% if quote.version > 1 %} (revision {{ quote.version }}){% endif %}</div>
+<div class="meta">
+  <div><span>Customer</span>{{ customer.name }}</div><div><span>Date</span>{{ issued_on }}</div>
+  <div><span>Site</span>{{ site.name }}, {{ site.address }}</div><div><span>Valid until</span>{{ quote.valid_until or "—" }}</div>
+  {% if customer.contact_name %}<div><span>Attention</span>{{ customer.contact_name }}</div>{% endif %}
+</div>
+<table>
+  <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
+  <tbody>
+  {% for l in quote.lines %}<tr><td>{{ loop.index }}</td><td>{{ l.description }}</td><td class="num">{{ qty(l.quantity) }}</td><td class="num">{{ money(l.unit_price) }}</td><td class="num">{{ money(l.line_total) }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+<table class="totals">
+  <tr><td>Subtotal</td><td class="num">{{ money(quote.subtotal) }}</td></tr>
+  <tr><td>Tax{% if tax_pct %} ({{ tax_pct }}%){% endif %}</td><td class="num">{{ money(quote.tax) }}</td></tr>
+  <tr class="grand"><td>Total ({{ company.currency }})</td><td class="num">{{ money(quote.total) }}</td></tr>
+</table>
+{% if company.quote_terms %}<h2>Terms</h2><div class="small">{{ company.quote_terms|e|replace("\n", "<br>"|safe) }}</div>{% endif %}
+{% if accept_url %}<div class="accept"><a href="{{ accept_url }}">Approve this quote online →</a><div class="url">{{ accept_url }}</div></div>{% endif %}
+</body></html>

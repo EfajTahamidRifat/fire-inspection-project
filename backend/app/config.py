@@ -47,6 +47,20 @@ class Settings(BaseSettings):
 
     cors_origins: str = ""  # comma-separated
 
+    # Public address of the web app, used in emailed links (e.g. https://inspections.client.com)
+    public_app_url: str = "http://localhost:5173"
+
+    # Email (SMTP). If smtp_host is empty, emails are saved to storage under outbox/ instead.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    smtp_from: str = ""  # e.g. "Acme Fire Protection <quotes@acmefire.com>"
+
+    # Links in quote emails stay valid this many days after the quote expires
+    quote_link_grace_days: int = 30
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

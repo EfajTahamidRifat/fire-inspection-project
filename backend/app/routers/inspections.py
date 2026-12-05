@@ -20,6 +20,7 @@ from app.models import (
     Site,
     User,
 )
+from app.models import Customer
 from app.schemas import (
     FindingIn,
     FindingOut,
@@ -223,15 +224,45 @@ def reopen(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get
 
 @router.post("/{inspection_id}/send", response_model=InspectionOut)
 def send(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.send"))):
+    """Emails the branded report PDF to the customer (in the background)."""
+    from app.services.delivery import send_inspection_report
+
     insp = load_inspection_for(user, inspection_id, db)
+    customer = db.get(Customer, db.get(Site, insp.site_id).customer_id)
+    if not customer.email:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Add an email address for this customer first")
     workflow.move_inspection(insp, S.sent)
     report = db.scalar(select(Report).where(Report.inspection_id == insp.id).order_by(Report.version.desc()))
     if report:
         report.sent_at = insp.sent_at
-    # TODO (build step 7): render branded PDF and email it from the client's domain.
-    audit.record(db, "inspection.sent", user, "inspection", insp.id, request=request)
+    audit.record(db, "inspection.sent", user, "inspection", insp.id, after={"to": customer.email}, request=request)
     db.commit()
+    enqueue(send_inspection_report, str(insp.id))
     return insp
+
+
+@router.get("/{inspection_id}/report-pdf")
+def report_pdf(inspection_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require("inspection.view_all"))):
+    """Signed link to the report PDF. Before approval this is a live preview of the current draft."""
+    from app import storage
+    from app.services import documents
+
+    insp = load_inspection_for(user, inspection_id, db)
+    report = documents.latest_report(db, insp)
+    if report is None or S(insp.status) not in (S.approved, S.sent):
+        findings = db.scalars(select(Finding).where(Finding.inspection_id == insp.id, Finding.deleted_at.is_(None))).all()
+        preview = Report(
+            inspection_id=insp.id, version=0, approved_by=None,
+            snapshot={"summary": insp.summary, "findings": [FindingOut.model_validate(f).model_dump(mode="json") for f in findings]},
+        )
+        key = f"documents/previews/{insp.id}.pdf"
+        storage.put_bytes(key, documents.render_report_pdf(db, insp, preview), "application/pdf")
+    else:
+        if not report.pdf_key:
+            documents.store_report_pdf(db, insp, report)
+            db.commit()
+        key = report.pdf_key
+    return {"url": storage.presign_get(key)}
 
 
 # ---------- findings ----------

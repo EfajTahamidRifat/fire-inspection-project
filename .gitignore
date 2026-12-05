@@ -4,5 +4,5 @@ __pycache__/
 .env
 deploy/.env
 deploy/backups/
-deploy/web/*
-!deploy/web/.gitkeep
+web/node_modules/
+web/dist/
