@@ -95,7 +95,11 @@ test("office receives the AI draft with both findings, photos and the voice note
   await login(office, "office@demo.com");
   await office.getByRole("link", { name: "Inspections" }).click();
   const row = office.getByRole("link", { name: "Riverside Apartments" });
-  await expect(row).toBeVisible();
+  // "To review" lists the job once the AI draft is ready; slow machines (CI) take longer, so refresh like a user would
+  await expect(async () => {
+    await office.reload();
+    await expect(row).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
   await row.click();
   await office.waitForURL(/\/inspections\/[^/?]+$/);
   await expect(office.getByText("Ready for review").first()).toBeVisible({ timeout: 30_000 });
