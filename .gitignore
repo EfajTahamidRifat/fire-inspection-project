@@ -11,3 +11,4 @@ web/e2e-report/
 
 # Redis local snapshots
 *.rdb
+deploy/*.log
