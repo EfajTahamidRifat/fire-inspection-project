@@ -58,3 +58,27 @@ jobs:
         if: failure()
         continue-on-error: true   # don't fail the run if the account's artifact quota is full
         with: { name: e2e-report, path: "web/e2e-report\nweb/test-results", retention-days: 3 }
+
+  # Ships main to the VPS after every test job passes. Needs three repository secrets
+  # (Settings -> Secrets and variables -> Actions): VPS_HOST, VPS_HOST_KEY, VPS_SSH_KEY.
+  # Until they are set, this job just prints a note and succeeds.
+  deploy:
+    needs: [test, web, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy-production, cancel-in-progress: false }
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+    steps:
+      - name: Deploy to VPS
+        run: |
+          if [ -z "$VPS_SSH_KEY" ] || [ -z "$VPS_HOST" ] || [ -z "$VPS_HOST_KEY" ]; then
+            echo "Deploy secrets not set yet, skipping deploy."; exit 0
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s %s\n' "$VPS_HOST" "$VPS_HOST_KEY" > ~/.ssh/known_hosts
+          # The key on the VPS is locked to deploy.sh, so this runs that script and nothing else.
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes root@"$VPS_HOST" deploy

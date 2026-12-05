@@ -151,7 +151,20 @@ Caddy gets HTTPS certificates automatically. API docs are at `/api/docs` when
 **Backups:** add `deploy/backup.sh` to cron (instructions inside), copy the backups to a
 second provider, and test a restore every month.
 
-**Updates:** `git pull && docker compose up -d --build`. Migrations run before the API starts.
+**Updates:** run `deploy/deploy.sh` on the VPS (pulls from GitHub, rebuilds, checks health).
+Migrations run before the API starts.
+
+**Auto-deploy from GitHub:** after every push to `main`, CI runs all tests and then the `deploy`
+job runs `deploy.sh` on the VPS over SSH. On the VPS, add a key that can *only* run that script:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/gha_deploy -N "" -C "github-actions-deploy"
+echo "command=\"/opt/fire-inspection/deploy/deploy.sh\",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty $(cat ~/.ssh/gha_deploy.pub)" >> ~/.ssh/authorized_keys
+```
+
+Then set three repository secrets: `VPS_HOST` (server IP), `VPS_HOST_KEY` (output of
+`cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub`) and `VPS_SSH_KEY` (contents of
+`~/.ssh/gha_deploy`). Without them the deploy job skips itself.
 
 **Demo without an AI key:** set `AI_PROVIDER=fake` for a demo server, then
 `docker compose exec api python -m scripts.manage seed-demo`.
