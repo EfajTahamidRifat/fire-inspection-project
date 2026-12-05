@@ -1,0 +1,25 @@
+{$APP_DOMAIN} {
+	encode gzip zstd
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	# The web app (built PWA files go in deploy/web)
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Photos/voice notes: browsers upload/download here with short-lived signed URLs.
+{$FILES_DOMAIN} {
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy minio:9000
+}

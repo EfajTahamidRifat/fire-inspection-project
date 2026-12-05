@@ -1,0 +1,65 @@
+"""S3-compatible file storage (MinIO on the VPS). Files are private; access is only via
+short-lived signed URLs."""
+
+from functools import lru_cache
+
+import boto3
+from botocore.client import Config
+
+from app.config import get_settings
+
+
+@lru_cache
+def _client(public: bool = False):
+    s = get_settings()
+    endpoint = (s.s3_public_endpoint_url or s.s3_endpoint_url) if public else s.s3_endpoint_url
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=s.s3_access_key,
+        aws_secret_access_key=s.s3_secret_key,
+        region_name=s.s3_region,
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
+def ensure_bucket() -> None:
+    s = get_settings()
+    c = _client()
+    existing = {b["Name"] for b in c.list_buckets().get("Buckets", [])}
+    if s.s3_bucket not in existing:
+        c.create_bucket(Bucket=s.s3_bucket)
+
+
+def presign_put(key: str, content_type: str, expires: int | None = None) -> str:
+    s = get_settings()
+    return _client(public=True).generate_presigned_url(
+        "put_object",
+        Params={"Bucket": s.s3_bucket, "Key": key, "ContentType": content_type},
+        ExpiresIn=expires or s.signed_url_seconds,
+    )
+
+
+def presign_get(key: str, expires: int | None = None) -> str:
+    s = get_settings()
+    return _client(public=True).generate_presigned_url(
+        "get_object", Params={"Bucket": s.s3_bucket, "Key": key}, ExpiresIn=expires or s.signed_url_seconds
+    )
+
+
+def head(key: str) -> dict | None:
+    s = get_settings()
+    try:
+        return _client().head_object(Bucket=s.s3_bucket, Key=key)
+    except Exception:
+        return None
+
+
+def get_bytes(key: str) -> bytes:
+    s = get_settings()
+    return _client().get_object(Bucket=s.s3_bucket, Key=key)["Body"].read()
+
+
+def put_bytes(key: str, data: bytes, content_type: str | None = None) -> None:
+    s = get_settings()
+    _client().put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type or "application/octet-stream")

@@ -1,0 +1,16 @@
+Write the summary section of a fire protection inspection report for a building manager.
+
+Company tone: {tone}
+Site: {site_name}
+Inspection type: {inspection_type}
+
+Findings:
+{findings}
+
+Rules:
+- 3 to 6 short sentences. Lead with the overall result, then the critical and major items.
+- Only mention findings listed above. No prices. No legal advice.
+- If there are critical findings, clearly say they need prompt attention.
+- If there are no findings, say the inspected systems showed no deficiencies on the day.
+
+Return ONLY JSON: {{"summary": str}}

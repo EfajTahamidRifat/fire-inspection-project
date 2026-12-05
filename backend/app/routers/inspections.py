@@ -1,0 +1,320 @@
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import audit
+from app.db import get_db
+from app.deps import load_inspection_for, require, require_any, user_can
+from app.jobs import enqueue
+from app.models import (
+    Finding,
+    Inspection,
+    InspectionStatus as S,
+    Media,
+    PriceItem,
+    Report,
+    Role,
+    Site,
+    User,
+)
+from app.schemas import (
+    FindingIn,
+    FindingOut,
+    FindingUpdate,
+    InspectionDetail,
+    InspectionIn,
+    InspectionOut,
+    InspectionUpdate,
+)
+from app.services import workflow
+from app.services.workflow import EDITABLE_BY_OFFICE, EDITABLE_BY_TECHNICIAN
+
+router = APIRouter(prefix="/inspections", tags=["inspections"])
+VIEW = require_any("inspection.view_all", "inspection.view_assigned")
+
+
+def _can_edit_findings(user: User, insp: Inspection, db: Session) -> bool:
+    st = S(insp.status)
+    if user_can(user, "inspection.review", db) and st in EDITABLE_BY_OFFICE:
+        return True
+    return (
+        user_can(user, "inspection.capture", db)
+        and insp.technician_id == user.id
+        and st in EDITABLE_BY_TECHNICIAN
+    )
+
+
+def _check_technician(db: Session, technician_id: uuid.UUID | None) -> None:
+    if technician_id is None:
+        return
+    tech = db.get(User, technician_id)
+    if tech is None or not tech.active or tech.role not in (Role.technician, Role.office, Role.owner):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Technician not found")
+
+
+# ---------- list / create / read / update ----------
+@router.get("", response_model=list[InspectionOut])
+def list_inspections(
+    status_: str | None = Query(default=None, alias="status"),
+    site_id: uuid.UUID | None = None,
+    from_: datetime | None = Query(default=None, alias="from"),
+    to: datetime | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(VIEW),
+):
+    q = select(Inspection).where(Inspection.deleted_at.is_(None)).order_by(Inspection.scheduled_for.desc().nulls_last())
+    if not user_can(user, "inspection.view_all", db):
+        q = q.where(Inspection.technician_id == user.id)
+    if status_:
+        q = q.where(Inspection.status == status_)
+    if site_id:
+        q = q.where(Inspection.site_id == site_id)
+    if from_:
+        q = q.where(Inspection.scheduled_for >= from_)
+    if to:
+        q = q.where(Inspection.scheduled_for < to)
+    return db.scalars(q.limit(500)).all()
+
+
+@router.post("", response_model=InspectionOut, status_code=201)
+def create_inspection(
+    body: InspectionIn, request: Request, db: Session = Depends(get_db), actor: User = Depends(require("inspection.schedule"))
+):
+    if db.get(Site, body.site_id) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Site not found")
+    _check_technician(db, body.technician_id)
+    if body.id and db.get(Inspection, body.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Inspection id already exists")
+    insp = Inspection(**body.model_dump(exclude_none=True))
+    db.add(insp)
+    db.flush()
+    audit.record(db, "inspection.scheduled", actor, "inspection", insp.id, after=body.model_dump(), request=request)
+    db.commit()
+    return insp
+
+
+@router.get("/{inspection_id}", response_model=InspectionDetail)
+def get_inspection(inspection_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(VIEW)):
+    insp = load_inspection_for(user, inspection_id, db)
+    findings = db.scalars(
+        select(Finding).where(Finding.inspection_id == insp.id, Finding.deleted_at.is_(None)).order_by(Finding.created_at)
+    ).all()
+    return InspectionDetail.model_validate({**InspectionOut.model_validate(insp).model_dump(), "findings": findings})
+
+
+@router.patch("/{inspection_id}", response_model=InspectionOut)
+def update_inspection(
+    inspection_id: uuid.UUID,
+    body: InspectionUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(VIEW),
+):
+    insp = load_inspection_for(user, inspection_id, db)
+    changes = body.model_dump(exclude_unset=True)
+    office_fields = {"technician_id", "type", "scheduled_for", "summary"}
+    if office_fields & changes.keys():
+        if not user_can(user, "inspection.schedule", db) and not (
+            set(changes) <= {"summary"} and user_can(user, "inspection.review", db)
+        ):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You can't change scheduling or the summary")
+    if "technician_notes" in changes and not _can_edit_findings(user, insp, db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This inspection is locked for editing")
+    if S(insp.status) in (S.approved, S.sent, S.cancelled):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Approved inspections can't be edited. Reopen it first.")
+    _check_technician(db, changes.get("technician_id"))
+    for k, v in changes.items():
+        setattr(insp, k, v)
+    audit.record(db, "inspection.updated", user, "inspection", insp.id, after=changes, request=request)
+    db.commit()
+    return insp
+
+
+# ---------- workflow actions ----------
+@router.post("/{inspection_id}/start", response_model=InspectionOut)
+def start(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.capture"))):
+    insp = load_inspection_for(user, inspection_id, db)
+    if insp.technician_id != user.id and not user_can(user, "inspection.schedule", db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the assigned technician can start this inspection")
+    workflow.move_inspection(insp, S.in_progress)
+    audit.record(db, "inspection.started", user, "inspection", insp.id, request=request)
+    db.commit()
+    return insp
+
+
+@router.post("/{inspection_id}/submit", response_model=InspectionOut)
+def submit(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.capture"))):
+    insp = load_inspection_for(user, inspection_id, db)
+    if insp.technician_id != user.id and not user_can(user, "inspection.schedule", db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the assigned technician can submit this inspection")
+    pending = db.scalar(
+        select(Media.id).where(Media.inspection_id == insp.id, Media.uploaded.is_(False), Media.deleted_at.is_(None)).limit(1)
+    )
+    if pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Some photos or voice notes haven't finished uploading")
+    workflow.move_inspection(insp, S.submitted)
+    audit.record(db, "inspection.submitted", user, "inspection", insp.id, request=request)
+    db.commit()
+    _start_ai(db, insp)
+    return insp
+
+
+def _start_ai(db: Session, insp: Inspection) -> None:
+    from app.ai.pipeline import run_pipeline  # local import keeps the web process light
+
+    workflow.move_inspection(insp, S.processing)
+    db.commit()
+    enqueue(run_pipeline, str(insp.id))
+    db.refresh(insp)
+
+
+@router.post("/{inspection_id}/reprocess", response_model=InspectionOut)
+def reprocess(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.review"))):
+    """Run the AI again (e.g. after it failed, or after the technician added more notes)."""
+    insp = load_inspection_for(user, inspection_id, db)
+    audit.record(db, "inspection.reprocess", user, "inspection", insp.id, request=request)
+    _start_ai(db, insp)
+    return insp
+
+
+@router.post("/{inspection_id}/review", response_model=InspectionOut)
+def begin_review(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.review"))):
+    insp = load_inspection_for(user, inspection_id, db)
+    workflow.move_inspection(insp, S.in_review)
+    audit.record(db, "inspection.review_started", user, "inspection", insp.id, request=request)
+    db.commit()
+    return insp
+
+
+@router.post("/{inspection_id}/approve", response_model=InspectionOut)
+def approve(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.approve"))):
+    """Locks the report: freezes a versioned snapshot of findings + summary."""
+    insp = load_inspection_for(user, inspection_id, db)
+    if S(insp.status) != S.in_review:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Open the inspection for review before approving")
+    findings = db.scalars(select(Finding).where(Finding.inspection_id == insp.id, Finding.deleted_at.is_(None))).all()
+    unreviewed = [f for f in findings if f.needs_review]
+    if unreviewed:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{len(unreviewed)} finding(s) still need review")
+    workflow.move_inspection(insp, S.approved)
+    insp.approved_by = user.id
+    version = (db.scalar(select(Report.version).where(Report.inspection_id == insp.id).order_by(Report.version.desc())) or 0) + 1
+    snapshot = {
+        "summary": insp.summary,
+        "findings": [FindingOut.model_validate(f).model_dump(mode="json") for f in findings],
+    }
+    db.add(Report(inspection_id=insp.id, version=version, snapshot=snapshot, approved_by=user.id))
+    audit.record(db, "inspection.approved", user, "inspection", insp.id, after={"report_version": version}, request=request)
+    db.commit()
+    return insp
+
+
+@router.post("/{inspection_id}/reopen", response_model=InspectionOut)
+def reopen(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.approve"))):
+    insp = load_inspection_for(user, inspection_id, db)
+    workflow.move_inspection(insp, S.in_review)
+    audit.record(db, "inspection.reopened", user, "inspection", insp.id, request=request)
+    db.commit()
+    return insp
+
+
+@router.post("/{inspection_id}/send", response_model=InspectionOut)
+def send(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.send"))):
+    insp = load_inspection_for(user, inspection_id, db)
+    workflow.move_inspection(insp, S.sent)
+    report = db.scalar(select(Report).where(Report.inspection_id == insp.id).order_by(Report.version.desc()))
+    if report:
+        report.sent_at = insp.sent_at
+    # TODO (build step 7): render branded PDF and email it from the client's domain.
+    audit.record(db, "inspection.sent", user, "inspection", insp.id, request=request)
+    db.commit()
+    return insp
+
+
+# ---------- findings ----------
+@router.post("/{inspection_id}/findings", response_model=FindingOut, status_code=201)
+def add_finding(
+    inspection_id: uuid.UUID, body: FindingIn, request: Request, db: Session = Depends(get_db), user: User = Depends(VIEW)
+):
+    insp = load_inspection_for(user, inspection_id, db)
+    if not _can_edit_findings(user, insp, db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This inspection is locked for editing")
+    if body.id and db.get(Finding, body.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Finding id already exists")
+    _check_price_item(db, body.price_item_id)
+    data = body.model_dump(exclude_none=True)
+    if "severity" in data:
+        data["severity"] = data["severity"].value
+    f = Finding(inspection_id=insp.id, source="human", **data)
+    db.add(f)
+    db.flush()
+    audit.record(db, "finding.created", user, "finding", f.id, request=request)
+    db.commit()
+    return f
+
+
+@router.patch("/{inspection_id}/findings/{finding_id}", response_model=FindingOut)
+def update_finding(
+    inspection_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    body: FindingUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(VIEW),
+):
+    insp = load_inspection_for(user, inspection_id, db)
+    f = db.get(Finding, finding_id)
+    if f is None or f.inspection_id != insp.id or f.deleted_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Finding not found")
+    if not _can_edit_findings(user, insp, db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This inspection is locked for editing")
+    changes = body.model_dump(exclude_unset=True)
+    _check_price_item(db, changes.get("price_item_id"))
+    before = {k: getattr(f, k) for k in changes}
+    for k, v in changes.items():
+        setattr(f, k, v.value if hasattr(v, "value") else v)
+    if "needs_review" not in changes and user_can(user, "inspection.review", db):
+        f.needs_review = False  # an office edit counts as reviewed
+    audit.record(db, "finding.updated", user, "finding", f.id, before=before, after=changes, request=request)
+    db.commit()
+    return f
+
+
+@router.delete("/{inspection_id}/findings/{finding_id}", status_code=204)
+def delete_finding(
+    inspection_id: uuid.UUID, finding_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(VIEW)
+):
+    insp = load_inspection_for(user, inspection_id, db)
+    f = db.get(Finding, finding_id)
+    if f is None or f.inspection_id != insp.id or f.deleted_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Finding not found")
+    if not _can_edit_findings(user, insp, db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This inspection is locked for editing")
+    from app.models import utcnow
+
+    f.deleted_at = utcnow()
+    audit.record(db, "finding.deleted", user, "finding", f.id, request=request)
+    db.commit()
+
+
+@router.post("/{inspection_id}/build-quote", response_model=dict)
+def build_quote(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("quote.edit"))):
+    """Rebuild the draft quote from the current findings (after the office edits them)."""
+    from app.services.quoting import build_draft_quote
+
+    insp = load_inspection_for(user, inspection_id, db)
+    quote = build_draft_quote(db, insp)
+    audit.record(db, "quote.rebuilt", user, "quote", quote.id, request=request)
+    db.commit()
+    return {"quote_id": str(quote.id), "total": str(quote.total)}
+
+
+def _check_price_item(db: Session, price_item_id: uuid.UUID | None) -> None:
+    if price_item_id is None:
+        return
+    item = db.get(PriceItem, price_item_id)
+    if item is None or not item.active or item.deleted_at:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Price item not found")
