@@ -23,16 +23,29 @@ services:
     volumes:
       - redisdata:/data
 
-  minio:
-    image: minio/minio:latest
-    restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
-      MINIO_API_CORS_ALLOW_ORIGIN: https://${APP_DOMAIN}  # phones upload photos straight to storage
+  # File storage (S3-compatible). MinIO stopped publishing free images in 2025, so this is RustFS,
+  # an open-source (Apache-2.0) drop-in. The app only speaks plain S3, so any S3 server works here.
+  storage-init:
+    image: busybox:1.37
+    user: root
+    command: ["chown", "-R", "10001:10001", "/data"]   # RustFS runs as UID 10001
     volumes:
-      - miniodata:/data
+      - storagedata:/data
+    restart: "no"
+
+  storage:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - storagedata:/data
+    depends_on:
+      storage-init: { condition: service_completed_successfully }
 
   migrate:
     build: { context: ../backend, target: api }
@@ -40,13 +53,13 @@ services:
     environment: &appenv
       DATABASE_URL: postgresql+psycopg://app:${POSTGRES_PASSWORD}@postgres:5432/app
       REDIS_URL: redis://redis:6379/0
-      S3_ENDPOINT_URL: http://minio:9000
+      S3_ENDPOINT_URL: http://storage:9000
       S3_PUBLIC_ENDPOINT_URL: https://${FILES_DOMAIN}
       PUBLIC_APP_URL: https://${APP_DOMAIN}
     command: ["sh", "-c", "alembic upgrade head && python -m scripts.manage init-storage"]
     depends_on:
       postgres: { condition: service_healthy }
-      minio: { condition: service_started }
+      storage: { condition: service_started }
     restart: "no"
 
   api:
@@ -94,11 +107,11 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
-    depends_on: [api, minio]
+    depends_on: [api, storage]
 
 volumes:
   pgdata:
   redisdata:
-  miniodata:
+  storagedata:
   caddydata:
   whispercache:

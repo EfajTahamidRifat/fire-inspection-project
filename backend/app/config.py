@@ -23,8 +23,8 @@ class Settings(BaseSettings):
     login_lock_minutes: int = 15
     cookie_secure: bool = True
 
-    # Object storage (MinIO on the VPS, or any S3-compatible service)
-    s3_endpoint_url: str = "http://minio:9000"
+    # Object storage (RustFS on the VPS, or any S3-compatible service)
+    s3_endpoint_url: str = "http://storage:9000"
     s3_public_endpoint_url: str | None = None  # URL the browser uses, e.g. https://files.example.com
     s3_access_key: str = "minio"
     s3_secret_key: str = "minio-secret"

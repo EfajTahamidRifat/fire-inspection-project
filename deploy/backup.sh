@@ -7,7 +7,7 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 DEST=./backups/$STAMP
 mkdir -p "$DEST"
 docker compose exec -T postgres pg_dump -U app -d app --format=custom > "$DEST/db.dump"
-docker compose run --rm -v "$(pwd)/$DEST:/backup" --entrypoint sh minio -c \
+docker compose run --rm -v "$(pwd)/$DEST:/backup" --entrypoint sh storage-init -c \
   "cp -r /data /backup/files" >/dev/null
 find ./backups -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
 echo "backup ok: $DEST"

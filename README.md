@@ -67,7 +67,7 @@ deployment for one VPS per client.
 
 ## Stack
 
-FastAPI · PostgreSQL · Redis + RQ worker · MinIO (S3) · faster-whisper · DeepSeek
+FastAPI · PostgreSQL · Redis + RQ worker · RustFS (S3-compatible storage) · faster-whisper · DeepSeek
 (any OpenAI-compatible model) · Caddy (automatic HTTPS) · Docker Compose.
 
 ## Run it locally
@@ -191,7 +191,7 @@ web/                   React + TypeScript installable web app (PWA)
   src/pages/           office screens, tech/ (phone capture), portal/ (customer)
   src/offline/         on-phone storage, sync engine, camera + voice capture
 deploy/
-  docker-compose.yml   postgres, redis, minio, migrate, api, worker, scheduler, caddy (+ web app)
+  docker-compose.yml   postgres, redis, storage (RustFS, S3-compatible), migrate, api, worker, scheduler, caddy (+ web app)
   Caddyfile            HTTPS + routing
   .env.example
   backup.sh

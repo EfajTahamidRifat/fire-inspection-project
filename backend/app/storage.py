@@ -1,6 +1,7 @@
-"""S3-compatible file storage (MinIO on the VPS). Files are private; access is only via
+"""S3-compatible file storage (RustFS on the VPS; any S3 server works). Files are private; access is only via
 short-lived signed URLs."""
 
+import time
 from functools import lru_cache
 
 import boto3
@@ -23,10 +24,18 @@ def _client(public: bool = False):
     )
 
 
-def ensure_bucket() -> None:
+def ensure_bucket(attempts: int = 30, delay: float = 2.0) -> None:
+    """Create the bucket if needed. Waits for the storage server, which may still be starting."""
     s = get_settings()
     c = _client()
-    existing = {b["Name"] for b in c.list_buckets().get("Buckets", [])}
+    for i in range(attempts):
+        try:
+            existing = {b["Name"] for b in c.list_buckets().get("Buckets", [])}
+            break
+        except Exception:
+            if i == attempts - 1:
+                raise
+            time.sleep(delay)
     if s.s3_bucket not in existing:
         c.create_bucket(Bucket=s.s3_bucket)
 
