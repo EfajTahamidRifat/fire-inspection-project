@@ -32,6 +32,15 @@ class MeOut(BaseModel):
     permissions: list[str]
 
 
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str = Field(max_length=2000)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
+
+
 class PasswordChangeIn(BaseModel):
     current_password: str
     new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
@@ -143,6 +152,14 @@ class SiteIn(BaseModel):
     customer_id: uuid.UUID
     name: str = Field(min_length=1, max_length=200)
     address: str = Field(min_length=1)
+    access_notes: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+
+
+class SiteUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    address: str | None = Field(default=None, min_length=1)
     access_notes: str | None = None
     lat: float | None = None
     lng: float | None = None

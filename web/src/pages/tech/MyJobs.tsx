@@ -29,7 +29,7 @@ export default function MyJobs() {
   const site = (id: string) => data?.sites.find((s) => s.id === id);
   const all = [...(data?.inspections ?? [])].sort((a, b) => (a.scheduled_for ?? "").localeCompare(b.scheduled_for ?? ""));
   const todo = all.filter((i) => i.status === "scheduled" || i.status === "in_progress");
-  const done = all.filter((i) => !["scheduled", "in_progress"].includes(i.status)).slice(-10).reverse();
+  const done = all.filter((i) => !["scheduled", "in_progress", "cancelled"].includes(i.status)).slice(-10).reverse();
   const waiting = pending.changes + pending.media;
 
   return (

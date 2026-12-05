@@ -40,6 +40,17 @@ const LABELS: Record<string, string> = {
   "inspection.reopened": "Reopened a report",
   "inspection.reprocess": "Re-ran the AI",
   "auth.password_changed": "Changed password",
+  "auth.reset_requested": "Asked for a password reset",
+  "auth.password_reset": "Reset password from email link",
+  "inspection.updated": "Rescheduled or reassigned a job",
+  "inspection.cancelled": "Cancelled an inspection",
+  "customer.updated": "Edited a customer",
+  "customer.deleted": "Archived a customer",
+  "site.updated": "Edited a site",
+  "site.deleted": "Removed a site",
+  "asset.created": "Added equipment",
+  "asset.updated": "Edited equipment",
+  "asset.deleted": "Removed equipment",
 };
 
 function describe(e: AuditEntry) {

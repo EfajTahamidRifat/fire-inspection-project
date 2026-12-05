@@ -167,3 +167,35 @@ def process_due_follow_ups() -> int:
         return sent
     finally:
         db.close()
+
+
+def notify_technician(inspection_id: str, kind: str) -> None:
+    """Emails the assigned technician about a new, moved or cancelled job."""
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        insp = db.get(Inspection, uuid.UUID(inspection_id))
+        tech = db.get(User, insp.technician_id) if insp and insp.technician_id else None
+        if tech is None or not tech.active:
+            return
+        company = get_company(db)
+        site = db.get(Site, insp.site_id)
+        when = insp.scheduled_for.strftime("%a %d %b %Y, %H:%M UTC") if insp.scheduled_for else "date to be confirmed"
+        title = {"new": "New job", "rescheduled": "Job moved", "cancelled": "Job cancelled"}[kind]
+        link = f"{get_settings().public_app_url.rstrip('/')}/jobs/{insp.id}"
+        body = (
+            f"<p>Hi {escape(tech.name.split()[0])},</p>"
+            f"<p><strong>{title}:</strong> {escape(site.name)}<br>{escape(site.address)}<br>{when}</p>"
+            + (f"<p style='color:#374151'>Access: {escape(site.access_notes)}</p>" if site.access_notes and kind != "cancelled" else "")
+            + (_button(link, "Open job", company.primary_color) if kind != "cancelled" else "")
+        )
+        send_email(
+            tech.email,
+            f"{title}: {site.name}",
+            _wrap(company, body),
+            f"{title}: {site.name}, {site.address}, {when}.\n{'' if kind == 'cancelled' else link}",
+            from_name=company.company_name,
+        )
+    finally:
+        db.close()

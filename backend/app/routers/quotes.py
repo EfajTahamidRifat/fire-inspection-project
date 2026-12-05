@@ -1,8 +1,8 @@
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import audit, storage
@@ -51,14 +51,28 @@ def _out(db: Session, user: User, quote: Quote):
 
 @router.get("", response_model=list[QuoteOut])
 def list_quotes(
-    status_: str | None = Query(default=None, alias="status"), db: Session = Depends(get_db), user: User = Depends(require_any("quote.view", "quote.view_own"))
+    response: Response,
+    status_: str | None = Query(default=None, alias="status", description="one status, or several separated by commas"),
+    inspection_id: uuid.UUID | None = None,
+    q: str | None = Query(default=None, max_length=100, description="search quote number or customer name"),
+    limit: int = Query(default=500, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_any("quote.view", "quote.view_own")),
 ):
-    q = select(Quote).where(Quote.deleted_at.is_(None)).order_by(Quote.created_at.desc())
+    """Total number of matches is returned in the X-Total-Count header (for paging)."""
+    query = select(Quote).where(Quote.deleted_at.is_(None))
     if user.role == Role.customer:
-        q = q.where(Quote.customer_id == user.customer_id, Quote.status.notin_([Q.draft.value, Q.approved.value]))
+        query = query.where(Quote.customer_id == user.customer_id, Quote.status.notin_([Q.draft.value, Q.approved.value]))
     if status_:
-        q = q.where(Quote.status == status_)
-    return db.scalars(q.limit(500)).all()
+        query = query.where(Quote.status.in_([x.strip() for x in status_.split(",") if x.strip()]))
+    if inspection_id:
+        query = query.where(Quote.inspection_id == inspection_id)
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.join(Customer, Customer.id == Quote.customer_id).where(or_(Quote.number.ilike(like), Customer.name.ilike(like)))
+    response.headers["X-Total-Count"] = str(db.scalar(select(func.count()).select_from(query.subquery())))
+    return db.scalars(query.order_by(Quote.created_at.desc()).limit(limit).offset(offset)).all()
 
 
 @router.get("/{quote_id}", response_model=QuoteWithMargin)

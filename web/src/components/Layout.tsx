@@ -8,6 +8,7 @@ import {
   LogOut,
   Settings,
   Tags,
+  UserCircle,
   Users,
   WifiOff,
   type LucideIcon,
@@ -98,10 +99,10 @@ export default function Layout() {
         </div>
         <nav className="flex-1 space-y-1 p-3">{items.map((n) => link(n))}</nav>
         <div className="border-t p-3">
-          <div className="px-3 pb-2 text-sm">
+          <NavLink to="/account" className={({ isActive }) => cx("mb-1 block rounded-lg px-3 py-2 text-sm", isActive ? "bg-brand/10" : "hover:bg-gray-100")}>
             <div className="truncate font-medium">{user.name}</div>
-            <div className="text-xs text-gray-500">{ROLE_LABEL[user.role]}</div>
-          </div>
+            <div className="text-xs text-gray-500">{ROLE_LABEL[user.role]} · My account</div>
+          </NavLink>
           <button
             onClick={logout}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100"
@@ -114,9 +115,14 @@ export default function Layout() {
       {/* mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-white/95 px-4 py-3 backdrop-blur md:hidden">
         <span className="truncate font-semibold">{branding.company_name}</span>
-        <button onClick={logout} className="rounded-md p-1.5 text-gray-500" aria-label="Log out">
-          <LogOut className="h-5 w-5" />
-        </button>
+        <span className="flex items-center gap-1">
+          <NavLink to="/account" className="rounded-md p-1.5 text-gray-500" aria-label="My account">
+            <UserCircle className="h-5 w-5" />
+          </NavLink>
+          <button onClick={logout} className="rounded-md p-1.5 text-gray-500" aria-label="Log out">
+            <LogOut className="h-5 w-5" />
+          </button>
+        </span>
       </header>
 
       <main className="min-w-0 flex-1 px-4 pt-4 pb-24 sm:px-6 md:pb-10 md:pt-8 lg:px-10">

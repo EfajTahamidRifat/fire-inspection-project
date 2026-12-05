@@ -5,7 +5,7 @@ A technician captures photos and voice notes on site, even with no signal. The A
 report and a priced quote. The office reviews, approves and emails it the same day, and the
 customer approves the quote from a link.
 
-**Status:** v0.2, full stack. Backend, web app (office, technician phone app that works
+**Status:** v0.3, full stack. Backend, web app (office, technician phone app that works
 offline, customer portal), branded PDFs, email sending, follow-up reminders, and Docker
 deployment for one VPS per client.
 
@@ -16,8 +16,14 @@ deployment for one VPS per client.
 ## What each person sees
 
 - **Office / owner (desktop):** dashboard, review queue, AI draft review with photos and
-  voice-note transcripts, price matching, approve and send, quotes, customers & sites,
-  price list import, team, settings (branding, access toggles), audit log.
+  voice-note transcripts, price matching, approve and send, quotes, customers & sites
+  (add, edit, archive, with equipment), price list import, team (incl. sending reset links),
+  settings (branding, access toggles), audit log.
+- **Scheduling:** list with search and paging, a weekly calendar (filter by technician,
+  click a day to schedule), reschedule / reassign / cancel. Technicians get an email for
+  every new, moved or cancelled job.
+- **Everyone:** My account (change password), "Forgot password?" reset by email
+  (one-time link, expires in 1 hour, also unlocks a locked account).
 - **Technician (phone, installable app):** my jobs, start inspection, add findings with
   photos (auto-compressed) and voice notes, general notes, submit. Everything is saved on the
   phone first and uploads when there's signal.
@@ -85,9 +91,9 @@ Use it on a demo server for sales calls.
 ## Tests
 
 ```bash
-cd backend && pytest -q      # 62 API tests (needs Postgres: app_test database)
+cd backend && pytest -q      # 70 API tests (needs Postgres: app_test database)
 cd web && npm run build      # type-check + build
-./e2e.sh                     # 39 browser tests against the full running stack
+./e2e.sh                     # 52 browser tests against the full running stack
 ```
 
 `./e2e.sh` starts everything (API, worker, S3 stand-in, built web app), resets the demo data
@@ -100,6 +106,9 @@ for each test file, and drives Chrome through every role:
 | `03-office-review` | AI draft with flags and confidence, PDF preview, approval blocked until flagged findings are checked, editing updates the quote, report + quote emailed with PDFs and the approval link, sent quotes locked, revisions |
 | `04-technician` | phone screen: start job, photo + recorded voice note, **no signal: keeps capturing, survives a reload**, syncs when back online, submits, office gets the AI draft with photos and voice note |
 | `05-customer` | approve from the email link (name recorded in audit log), decline, tampered link rejected, customer-portal login sees only their own quotes |
+| `07-account` | change own password, wrong current password, forgot password → email link → new password (works once), no email for unknown addresses, owner sends a reset link |
+| `08-scheduling` | reassign (new technician emailed and sees it, old one doesn't), reschedule ("Job moved" email), cancel, weekly calendar with technician filter and click-to-schedule, search |
+| `09-records` | edit site + equipment, remove equipment, customers with open jobs can't be archived, viewers see no edit buttons |
 | `06-owner-admin` | add a technician and schedule them a job, disabling locks someone out immediately, price list import with bad rows, rebranding (name, colour, logo), support-access switch, office adds customer → site → equipment → schedules |
 
 CI runs all three on every push.

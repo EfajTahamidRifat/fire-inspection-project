@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { get } from "./api";
+import { get, getPage } from "./api";
 
 /** Fetch JSON from the API; `reload()` refetches. */
 export function useApi<T>(path: string | null) {
@@ -64,4 +64,47 @@ export function useOnline() {
     };
   }, []);
   return online;
+}
+
+/** Paged list: `path` without limit/offset; returns items, total and page controls. */
+export function usePaged<T>(path: string | null, pageSize = 25) {
+  const [page, setPage] = useState(0);
+  const [items, setItems] = useState<T[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(!!path);
+  const seq = useRef(0);
+  useEffect(() => setPage(0), [path]);
+  const reload = useCallback(async () => {
+    if (!path) return;
+    const n = ++seq.current;
+    setLoading(true);
+    try {
+      const sep = path.includes("?") ? "&" : "?";
+      const r = await getPage<T>(`${path}${sep}limit=${pageSize}&offset=${page * pageSize}`);
+      if (n === seq.current) {
+        setItems(r.items);
+        setTotal(r.total);
+        setError(null);
+      }
+    } catch (e) {
+      if (n === seq.current) setError(e);
+    } finally {
+      if (n === seq.current) setLoading(false);
+    }
+  }, [path, page, pageSize]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { items, total, error, loading, reload, page, setPage, pages: Math.max(1, Math.ceil(total / pageSize)), pageSize };
+}
+
+/** Value that only updates after the user stops typing. */
+export function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
 }

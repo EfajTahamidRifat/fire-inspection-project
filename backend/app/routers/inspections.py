@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -59,25 +59,40 @@ def _check_technician(db: Session, technician_id: uuid.UUID | None) -> None:
 # ---------- list / create / read / update ----------
 @router.get("", response_model=list[InspectionOut])
 def list_inspections(
-    status_: str | None = Query(default=None, alias="status"),
+    response: Response,
+    status_: str | None = Query(default=None, alias="status", description="one status, or several separated by commas"),
     site_id: uuid.UUID | None = None,
+    technician_id: uuid.UUID | None = None,
+    q: str | None = Query(default=None, max_length=100, description="search site, address or customer name"),
     from_: datetime | None = Query(default=None, alias="from"),
     to: datetime | None = None,
+    limit: int = Query(default=500, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(VIEW),
 ):
-    q = select(Inspection).where(Inspection.deleted_at.is_(None)).order_by(Inspection.scheduled_for.desc().nulls_last())
+    """Total number of matches is returned in the X-Total-Count header (for paging)."""
+    query = select(Inspection).where(Inspection.deleted_at.is_(None))
     if not user_can(user, "inspection.view_all", db):
-        q = q.where(Inspection.technician_id == user.id)
+        query = query.where(Inspection.technician_id == user.id)
     if status_:
-        q = q.where(Inspection.status == status_)
+        query = query.where(Inspection.status.in_([x.strip() for x in status_.split(",") if x.strip()]))
     if site_id:
-        q = q.where(Inspection.site_id == site_id)
+        query = query.where(Inspection.site_id == site_id)
+    if technician_id:
+        query = query.where(Inspection.technician_id == technician_id)
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.join(Site, Site.id == Inspection.site_id).join(Customer, Customer.id == Site.customer_id).where(
+            or_(Site.name.ilike(like), Site.address.ilike(like), Customer.name.ilike(like))
+        )
     if from_:
-        q = q.where(Inspection.scheduled_for >= from_)
+        query = query.where(Inspection.scheduled_for >= from_)
     if to:
-        q = q.where(Inspection.scheduled_for < to)
-    return db.scalars(q.limit(500)).all()
+        query = query.where(Inspection.scheduled_for < to)
+    response.headers["X-Total-Count"] = str(db.scalar(select(func.count()).select_from(query.subquery())))
+    order = func.coalesce(Inspection.submitted_at, Inspection.scheduled_for, Inspection.created_at).desc()
+    return db.scalars(query.order_by(order).limit(limit).offset(offset)).all()
 
 
 @router.post("", response_model=InspectionOut, status_code=201)
@@ -94,6 +109,10 @@ def create_inspection(
     db.flush()
     audit.record(db, "inspection.scheduled", actor, "inspection", insp.id, after=body.model_dump(), request=request)
     db.commit()
+    if insp.technician_id:
+        from app.services.delivery import notify_technician
+
+        enqueue(notify_technician, str(insp.id), "new")
     return insp
 
 
@@ -126,11 +145,33 @@ def update_inspection(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This inspection is locked for editing")
     if S(insp.status) in (S.approved, S.sent, S.cancelled):
         raise HTTPException(status.HTTP_409_CONFLICT, "Approved inspections can't be edited. Reopen it first.")
+    if {"technician_id", "scheduled_for", "type"} & changes.keys() and S(insp.status) not in (S.scheduled, S.in_progress):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only jobs that haven't been submitted yet can be rescheduled or reassigned")
     _check_technician(db, changes.get("technician_id"))
+    before = {k: getattr(insp, k) for k in changes}
     for k, v in changes.items():
         setattr(insp, k, v)
-    audit.record(db, "inspection.updated", user, "inspection", insp.id, after=changes, request=request)
+    audit.record(db, "inspection.updated", user, "inspection", insp.id, before=before, after=changes, request=request)
     db.commit()
+    from app.services.delivery import notify_technician
+
+    if "technician_id" in changes and changes["technician_id"] and changes["technician_id"] != before.get("technician_id"):
+        enqueue(notify_technician, str(insp.id), "new")
+    elif "scheduled_for" in changes and insp.technician_id and changes["scheduled_for"] != before.get("scheduled_for"):
+        enqueue(notify_technician, str(insp.id), "rescheduled")
+    return insp
+
+
+@router.post("/{inspection_id}/cancel", response_model=InspectionOut)
+def cancel(inspection_id: uuid.UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(require("inspection.schedule"))):
+    insp = load_inspection_for(user, inspection_id, db)
+    workflow.move_inspection(insp, S.cancelled)
+    audit.record(db, "inspection.cancelled", user, "inspection", insp.id, request=request)
+    db.commit()
+    if insp.technician_id:
+        from app.services.delivery import notify_technician
+
+        enqueue(notify_technician, str(insp.id), "cancelled")
     return insp
 
 

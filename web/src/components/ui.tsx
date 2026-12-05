@@ -244,3 +244,27 @@ export function fmtDate(iso: string | null | undefined, withTime = false) {
     ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
     : d.toLocaleDateString(undefined, { dateStyle: "medium" });
 }
+
+export function Pager({ page, pages, total, onPage, label = "results" }: { page: number; pages: number; total: number; onPage: (p: number) => void; label?: string }) {
+  if (total === 0) return null;
+  return (
+    <div className="mt-3 flex items-center justify-between text-sm text-gray-600">
+      <span>
+        {total} {label}
+      </span>
+      {pages > 1 && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => onPage(page - 1)}>
+            Previous
+          </Button>
+          <span>
+            Page {page + 1} of {pages}
+          </span>
+          <Button size="sm" variant="secondary" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

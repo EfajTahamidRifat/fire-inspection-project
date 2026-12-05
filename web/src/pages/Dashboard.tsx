@@ -43,10 +43,10 @@ export default function Dashboard() {
       {data && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Waiting for review" value={data.inspections.waiting_for_review} icon={ClipboardList} tone="amber" to="/inspections?status=draft_ready" />
+            <Stat label="Waiting for review" value={data.inspections.waiting_for_review} icon={ClipboardList} tone="amber" to="/inspections?tab=review" />
             <Stat label="AI drafting now" value={data.inspections.processing} icon={Sparkles} />
-            <Stat label="In progress on site" value={data.inspections.in_progress} icon={Hourglass} />
-            <Stat label="Scheduled" value={data.inspections.scheduled} icon={CalendarClock} />
+            <Stat label="In progress on site" value={data.inspections.in_progress} icon={Hourglass} to="/inspections?tab=active" />
+            <Stat label="Scheduled" value={data.inspections.scheduled} icon={CalendarClock} to="/inspections?view=calendar" />
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Open quotes (value)" value={money(data.quotes.open_value)} icon={Hourglass} to="/quotes" />

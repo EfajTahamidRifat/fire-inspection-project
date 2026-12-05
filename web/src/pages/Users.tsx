@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { patch, post } from "../api";
+import { api, patch, post } from "../api";
 import { useAuth } from "../auth";
 import { Button, Card, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, cx, fmtDate, useToast } from "../components/ui";
 import { useAction, useApi } from "../hooks";
@@ -50,14 +50,30 @@ export default function UsersPage() {
               {u.role === "customer" ? (
                 <span className="text-sm text-gray-600">Customer portal</span>
               ) : (
+                <div className="w-44">
                 <Select
-                  className="w-44"
                   value={u.role}
                   disabled={busy === u.id}
                   onChange={(e) => update(u, { role: e.target.value as Role }, "Role changed. They'll need to log in again.")}
                 >
                   {ROLES.filter((r) => r.value !== "customer").map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </Select>
+                </div>
+              )}
+              {u.active && u.id !== me?.id && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={busy === `reset-${u.id}`}
+                  onClick={() =>
+                    run(`reset-${u.id}`, async () => {
+                      await api("/auth/forgot", { method: "POST", body: { email: u.email }, auth: false });
+                      toast(`Password reset link emailed to ${u.email}`);
+                    })
+                  }
+                >
+                  Send reset link
+                </Button>
               )}
               <Button
                 size="sm"

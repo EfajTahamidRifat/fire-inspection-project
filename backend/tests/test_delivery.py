@@ -45,8 +45,9 @@ def test_sending_emails_report_and_quote(client, headers, users, fake_storage):
     h = headers[Role.office]
     client.post(f"{API}/inspections/{iid}/send", headers=h)
     client.post(f"{API}/quotes/{qid}/send", headers=h)
-    mails = _outbox(fake_storage)
+    mails = [m for m in _outbox(fake_storage) if not m["Subject"].startswith("New job")]
     subjects = sorted(m["Subject"] for m in mails)
+    assert len(subjects) == 2
     assert subjects[0].startswith("Fire safety inspection report") and subjects[1].startswith("Quote Q-")
     for m in mails:
         assert m["To"] == "fm@harbour.example.com"

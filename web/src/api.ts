@@ -99,6 +99,24 @@ export async function api<T = unknown>(
 }
 
 export const get = <T>(path: string) => api<T>(path);
+
+/** GET a list plus the total match count (X-Total-Count header) for paging. */
+export async function getPage<T>(path: string): Promise<{ items: T[]; total: number }> {
+  const doFetch = () =>
+    fetch(`${BASE}${path}`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      credentials: "same-origin",
+    });
+  let res = await doFetch();
+  if (res.status === 401) {
+    const r = await refreshSessionDetailed();
+    if (r === "ok") res = await doFetch();
+    else if (r === "unauthorized") onLoggedOut?.();
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.status));
+  return { items: data as T[], total: Number(res.headers.get("X-Total-Count") ?? (data as T[]).length) };
+}
 export const post = <T>(path: string, body?: unknown) => api<T>(path, { method: "POST", body: body ?? {} });
 export const patch = <T>(path: string, body: unknown) => api<T>(path, { method: "PATCH", body });
 export const del = <T>(path: string) => api<T>(path, { method: "DELETE" });

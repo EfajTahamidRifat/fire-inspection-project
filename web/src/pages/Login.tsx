@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { homeFor, useAuth } from "../auth";
 import { useBranding } from "../branding";
 import { Button, ErrorBox, Field, Input } from "../components/ui";
@@ -58,6 +58,9 @@ export default function Login() {
           <Button type="submit" loading={busy} className="w-full" size="lg">
             Log in
           </Button>
+          <p className="text-center text-sm">
+            <Link to="/forgot" className="text-gray-500 hover:text-gray-800">Forgot password?</Link>
+          </p>
         </form>
       </div>
     </div>

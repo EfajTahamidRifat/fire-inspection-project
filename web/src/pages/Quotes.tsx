@@ -1,8 +1,9 @@
+import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMoney } from "../branding";
-import { Card, Empty, ErrorBox, PageHeader, QuoteBadge, Spinner, cx, fmtDate } from "../components/ui";
-import { useApi } from "../hooks";
+import { Card, Empty, ErrorBox, Input, PageHeader, Pager, QuoteBadge, Spinner, cx, fmtDate } from "../components/ui";
+import { useApi, useDebounced, usePaged } from "../hooks";
 import type { Customer, Quote, QuoteStatus } from "../types";
 
 const FILTERS: { key: string; label: string; statuses?: QuoteStatus[] }[] = [
@@ -16,17 +17,20 @@ const FILTERS: { key: string; label: string; statuses?: QuoteStatus[] }[] = [
 export default function Quotes() {
   const money = useMoney();
   const [filter, setFilter] = useState("open");
-  const quotes = useApi<Quote[]>("/quotes");
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search.trim());
+  const statuses = FILTERS.find((f) => f.key === filter)?.statuses;
+  const quotes = usePaged<Quote>(`/quotes?${new URLSearchParams({ ...(statuses ? { status: statuses.join(",") } : {}), ...(q ? { q } : {}) })}`, 25);
   const customers = useApi<Customer[]>("/customers");
   const cust = useMemo(() => new Map((customers.data ?? []).map((c) => [c.id, c.name])), [customers.data]);
-  const statuses = FILTERS.find((f) => f.key === filter)?.statuses;
-  const rows = (quotes.data ?? []).filter((q) => !statuses || statuses.includes(q.status));
+  const rows = quotes.items ?? [];
   const stale = (q: Quote) => q.sent_at && (q.status === "sent" || q.status === "viewed") && Date.now() - new Date(q.sent_at).getTime() > 7 * 864e5;
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Quotes" subtitle="Repair quotes built from inspection findings." />
-      <div className="mb-4 flex gap-1 overflow-x-auto rounded-lg bg-gray-100 p-1">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-1 gap-1 overflow-x-auto rounded-lg bg-gray-100 p-1">
         {FILTERS.map((f) => (
           <button
             key={f.key}
@@ -37,8 +41,13 @@ export default function Quotes() {
           </button>
         ))}
       </div>
+      <div className="relative sm:w-64">
+        <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-gray-400" />
+        <Input placeholder="Search number or customer" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+      </div>
+      </div>
       <ErrorBox error={quotes.error} />
-      {quotes.loading && !quotes.data ? (
+      {quotes.loading && !quotes.items ? (
         <Spinner />
       ) : rows.length === 0 ? (
         <Empty title="No quotes here" />
@@ -75,6 +84,7 @@ export default function Quotes() {
           </table>
         </Card>
       )}
+      <Pager page={quotes.page} pages={quotes.pages} total={quotes.total} onPage={quotes.setPage} label="quotes" />
     </div>
   );
 }

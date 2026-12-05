@@ -7,6 +7,7 @@ import { BrandingProvider } from "./branding";
 import Layout from "./components/Layout";
 import { Spinner, ToastProvider } from "./components/ui";
 import "./index.css";
+import Account from "./pages/Account";
 import Audit from "./pages/Audit";
 import Customers from "./pages/Customers";
 import Dashboard from "./pages/Dashboard";
@@ -15,6 +16,7 @@ import Inspections from "./pages/Inspections";
 import Login from "./pages/Login";
 import PriceList from "./pages/PriceList";
 import QuoteDetail from "./pages/QuoteDetail";
+import { ForgotPassword, ResetPassword } from "./pages/ResetPassword";
 import Quotes from "./pages/Quotes";
 import SettingsPage from "./pages/Settings";
 import UsersPage from "./pages/Users";
@@ -51,6 +53,8 @@ createRoot(document.getElementById("root")!).render(
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/q/:token" element={<PublicQuote />} />
+              <Route path="/forgot" element={<ForgotPassword />} />
+              <Route path="/reset/:token" element={<ResetPassword />} />
               <Route
                 element={
                   <Protected>
@@ -72,6 +76,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/jobs" element={<Protected perm="inspection.capture"><MyJobs /></Protected>} />
                 <Route path="/jobs/:id" element={<Protected perm="inspection.capture"><Capture /></Protected>} />
                 <Route path="/portal" element={<Protected perm="quote.view_own"><MyQuotes /></Protected>} />
+                <Route path="/account" element={<Account />} />
               </Route>
               <Route path="*" element={<Home />} />
             </Routes>

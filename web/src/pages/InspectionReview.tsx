@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Check, FileDown, Mic, Plus, RefreshCw, Send, Sparkles, Trash2, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarClock, Check, FileDown, Mic, Plus, RefreshCw, Send, Sparkles, Trash2, Unlock, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { del, get, openSignedUrl, patch, post } from "../api";
@@ -23,7 +23,7 @@ import {
 } from "../components/ui";
 import { useAction, useApi } from "../hooks";
 import type { Customer, Finding, InspectionDetail, Media, PriceItem, Quote, Site } from "../types";
-import type { Staff } from "./Inspections";
+import { ScheduleModal, type Staff } from "./Inspections";
 
 const EDITABLE = new Set(["draft_ready", "in_review", "needs_attention", "submitted"]);
 
@@ -35,12 +35,13 @@ export default function InspectionReview() {
   const insp = useApi<InspectionDetail>(`/inspections/${id}`);
   const media = useApi<Media[]>(`/media/inspection/${id}`);
   const prices = useApi<PriceItem[]>(can("price.view") ? "/price-items" : null);
-  const quotes = useApi<Quote[]>("/quotes");
+  const quotes = useApi<Quote[]>(`/quotes?inspection_id=${id}`);
   const sites = useApi<Site[]>("/sites");
   const customers = useApi<Customer[]>("/customers");
   const staff = useApi<Staff[]>("/users/staff");
   const { busy, error, run } = useAction();
   const [summary, setSummary] = useState("");
+  const [rescheduling, setRescheduling] = useState(false);
 
   const d = insp.data;
   useEffect(() => setSummary(d?.summary ?? ""), [d?.summary]);
@@ -85,14 +86,31 @@ export default function InspectionReview() {
             <InspectionBadge status={d.status} />
             <span>{customer?.name}</span>
             <span>Technician: {tech?.name ?? "—"}</span>
-            <span>Submitted {fmtDate(d.submitted_at, true)}</span>
+            {d.submitted_at ? <span>Submitted {fmtDate(d.submitted_at, true)}</span> : <span>Scheduled {fmtDate(d.scheduled_for, true)}</span>}
           </span>
         }
         actions={
           <>
+            {(d.status === "scheduled" || d.status === "in_progress") && can("inspection.schedule") && (
+              <>
+                <Button variant="secondary" onClick={() => setRescheduling(true)}>
+                  <CalendarClock className="h-4 w-4" /> Reschedule / reassign
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="text-red-600"
+                  loading={busy === "cancel"}
+                  onClick={() => confirm("Cancel this inspection? The technician will be emailed.") && action("cancel", "cancel", "Inspection cancelled")}
+                >
+                  <XCircle className="h-4 w-4" /> Cancel job
+                </Button>
+              </>
+            )}
+            {!["scheduled", "in_progress", "cancelled"].includes(d.status) && (
             <Button variant="secondary" onClick={() => run("pdf", () => openSignedUrl(`/inspections/${id}/report-pdf`))} loading={busy === "pdf"}>
               <FileDown className="h-4 w-4" /> {d.status === "approved" || d.status === "sent" ? "Report PDF" : "Preview PDF"}
             </Button>
+            )}
             {(d.status === "draft_ready" || d.status === "needs_attention") && can("inspection.review") && (
               <Button onClick={() => action("review", "review", "Review started")} loading={busy === "review"}>Start review</Button>
             )}
@@ -115,6 +133,26 @@ export default function InspectionReview() {
         }
       />
       <ErrorBox error={error} />
+      <ScheduleModal
+        open={rescheduling}
+        existing={d}
+        onClose={() => setRescheduling(false)}
+        sites={sites.data ?? []}
+        customers={customers.data ?? []}
+        staff={staff.data ?? []}
+        onDone={() => {
+          setRescheduling(false);
+          insp.reload();
+        }}
+      />
+      {d.status === "cancelled" && (
+        <Card className="mb-4 p-4 text-sm text-gray-600">This inspection was cancelled.</Card>
+      )}
+      {(d.status === "scheduled" || d.status === "in_progress") && (
+        <Card className="mb-4 p-4 text-sm text-gray-600">
+          {d.status === "scheduled" ? "Waiting for the technician to start this job." : "The technician is on site. Findings appear here when they submit."}
+        </Card>
+      )}
 
       {d.status === "processing" || d.status === "submitted" ? (
         <Card className="mb-4 flex items-center gap-3 p-4 text-sm">

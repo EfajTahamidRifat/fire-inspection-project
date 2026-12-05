@@ -10,7 +10,7 @@ from app.db import get_db
 from app.deps import get_company, get_current_user
 from app.models import RefreshToken, User
 from app.permissions import permissions_for
-from app.schemas import LoginIn, MeOut, PasswordChangeIn, TokenOut, UserOut
+from app.schemas import ForgotIn, LoginIn, MeOut, PasswordChangeIn, ResetIn, TokenOut, UserOut
 from app.security import (
     create_access_token,
     hash_password,
@@ -158,4 +158,105 @@ def change_password(
         .values(revoked_at=_now())
     )
     audit.record(db, "auth.password_changed", user, "user", user.id, request=request)
+    db.commit()
+
+
+# ---------- forgot / reset password ----------
+RESET_PURPOSE = "password-reset"
+
+
+def _pw_fingerprint(user: User) -> str:
+    # Changes whenever the password changes, so a reset link works only once.
+    import hashlib
+
+    return hashlib.sha256(user.password_hash.encode()).hexdigest()[:16]
+
+
+def reset_token(user: User) -> str:
+    import jwt
+
+    s = get_settings()
+    return jwt.encode(
+        {"purpose": RESET_PURPOSE, "sub": str(user.id), "fp": _pw_fingerprint(user), "exp": _now() + timedelta(hours=1)},
+        s.jwt_secret,
+        algorithm=s.jwt_algorithm,
+    )
+
+
+@router.post("/forgot", status_code=204)
+def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
+    """Always answers 204, whether or not the email exists, so accounts can't be discovered."""
+    from app.jobs import enqueue
+    from app.models import AuditLog
+
+    user = db.scalar(select(User).where(User.email == body.email.lower(), User.deleted_at.is_(None)))
+    if user is None or not user.active:
+        return
+    recent = db.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == "auth.reset_requested",
+            AuditLog.entity_id == str(user.id),
+            AuditLog.at > _now() - timedelta(minutes=2),
+        )
+    )
+    if recent:  # one email per 2 minutes per account
+        return
+    audit.record(db, "auth.reset_requested", user, "user", user.id, request=request)
+    db.commit()
+    enqueue(send_reset_email, str(user.id))
+
+
+def send_reset_email(user_id: str) -> None:
+    import uuid as _uuid
+    from html import escape
+
+    from app.db import SessionLocal
+    from app.services.delivery import _button, _wrap
+    from app.services.mailer import send_email
+
+    db = SessionLocal()
+    try:
+        user = db.get(User, _uuid.UUID(user_id))
+        company = get_company(db)
+        link = f"{get_settings().public_app_url.rstrip('/')}/reset/{reset_token(user)}"
+        body = (
+            f"<p>Hi {escape(user.name)},</p><p>Someone asked to reset your password. If it was you, use the button below. "
+            f"The link works once and expires in 1 hour.</p>" + _button(link, "Choose a new password", company.primary_color)
+            + "<p style='color:#6b7280'>If you didn't ask for this, ignore this email. Your password won't change.</p>"
+        )
+        send_email(
+            user.email,
+            f"Reset your password — {company.company_name}",
+            _wrap(company, body),
+            f"Hi {user.name},\n\nReset your password here (works once, expires in 1 hour):\n{link}\n\nIf you didn't ask for this, ignore this email.",
+            from_name=company.company_name,
+        )
+    finally:
+        db.close()
+
+
+@router.post("/reset", status_code=204)
+def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db)):
+    import uuid as _uuid
+
+    import jwt
+
+    s = get_settings()
+    bad = HTTPException(status.HTTP_400_BAD_REQUEST, "This reset link is invalid or has expired. Ask for a new one.")
+    try:
+        payload = jwt.decode(body.token, s.jwt_secret, algorithms=[s.jwt_algorithm])
+        if payload.get("purpose") != RESET_PURPOSE:
+            raise bad
+        user = db.get(User, _uuid.UUID(payload["sub"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise bad
+    if user is None or not user.active or user.deleted_at or payload.get("fp") != _pw_fingerprint(user):
+        raise bad
+    user.password_hash = hash_password(body.new_password)
+    user.failed_logins = 0
+    user.locked_until = None
+    db.execute(
+        update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).values(revoked_at=_now())
+    )
+    audit.record(db, "auth.password_reset", user, "user", user.id, request=request)
     db.commit()
