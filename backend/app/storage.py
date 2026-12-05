@@ -72,3 +72,18 @@ def get_bytes(key: str) -> bytes:
 def put_bytes(key: str, data: bytes, content_type: str | None = None) -> None:
     s = get_settings()
     _client().put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type or "application/octet-stream")
+
+
+def list_objects(prefix: str) -> list[tuple[str, object]]:
+    """(key, last_modified) for every object under prefix, oldest first."""
+    s = get_settings()
+    c = _client()
+    out, token = [], None
+    while True:
+        kw = {"Bucket": s.s3_bucket, "Prefix": prefix, **({"ContinuationToken": token} if token else {})}
+        r = c.list_objects_v2(**kw)
+        out += [(o["Key"], o["LastModified"]) for o in r.get("Contents", [])]
+        if not r.get("IsTruncated"):
+            break
+        token = r["NextContinuationToken"]
+    return sorted(out, key=lambda x: x[1])

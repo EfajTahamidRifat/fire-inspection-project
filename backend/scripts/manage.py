@@ -6,6 +6,7 @@
   python -m scripts.manage init-storage
   python -m scripts.manage seed-demo       (empty database only: demo company + logins)
   python -m scripts.manage run-scheduler   (follow-ups + quote expiry, runs forever)
+  python -m scripts.manage outbox [-n 10]  (emails saved instead of sent while SMTP_HOST is empty)
 
 Passwords are asked for interactively, never passed on the command line."""
 
@@ -40,6 +41,29 @@ def create_user(email: str, name: str, role: Role) -> None:
     print(f"Created {role.value}: {email}")
 
 
+def show_outbox(n: int = 10) -> None:
+    """Print the newest saved emails: when, to, subject, and every link in them."""
+    import email
+    import email.policy
+    import re
+
+    from app import storage
+
+    items = storage.list_objects("outbox/")[-n:]
+    if not items:
+        print("Outbox is empty (or SMTP is set up, so emails were really sent).")
+        return
+    for key, when in reversed(items):
+        msg = email.message_from_bytes(storage.get_bytes(key), policy=email.policy.default)
+        body = msg.get_body(preferencelist=("plain", "html"))
+        text = body.get_content() if body else ""
+        stamp = when.strftime("%Y-%m-%d %H:%M") if hasattr(when, "strftime") else ""
+        print(f"{stamp}  to {msg['To']}\n  {msg['Subject']}")
+        for url in dict.fromkeys(re.findall(r"https?://[^\s\"'<>)]+", text)):
+            print(f"  -> {url}")
+        print()
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -52,6 +76,8 @@ def main() -> None:
     sub.add_parser("init-storage")
     sub.add_parser("run-scheduler")
     sub.add_parser("seed-demo")
+    so = sub.add_parser("outbox")
+    so.add_argument("-n", type=int, default=10)
     a = p.parse_args()
 
     if a.cmd == "create-owner":
@@ -81,6 +107,8 @@ def main() -> None:
             except Exception as e:  # keep running; errors show in docker logs
                 print(f"scheduler error: {e}", flush=True)
             time.sleep(600)
+    elif a.cmd == "outbox":
+        show_outbox(a.n)
     elif a.cmd == "init-storage":
         from app.storage import ensure_bucket
 

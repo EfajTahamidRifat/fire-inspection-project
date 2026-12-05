@@ -46,6 +46,7 @@ def fake_storage(monkeypatch):
     monkeypatch.setattr(storage, "head", lambda key: {"ContentLength": len(files[key])} if key in files else None)
     monkeypatch.setattr(storage, "get_bytes", lambda key: files[key])
     monkeypatch.setattr(storage, "put_bytes", lambda key, data, ct=None: files.__setitem__(key, data))
+    monkeypatch.setattr(storage, "list_objects", lambda prefix: [(k, None) for k in files if k.startswith(prefix)])
     return files
 
 
