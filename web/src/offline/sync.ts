@@ -16,6 +16,7 @@ const emit = () => listeners.forEach((l) => l());
 
 const uuid = () => crypto.randomUUID();
 let syncing = false;
+let syncAgain = false; // something changed while a sync was running
 
 // ---------- reading local state ----------
 export async function getPulled(): Promise<PullData | null> {
@@ -208,19 +209,27 @@ async function uploadMedia() {
 
 /** Push queued work, upload files, then refresh the local copy. Safe to call any time. */
 export async function syncNow(): Promise<boolean> {
-  if (syncing || !navigator.onLine) return false;
-  syncing = true;
-  try {
-    await pushChanges();
-    await uploadMedia();
-    await pull();
-    return true;
-  } catch {
+  if (!navigator.onLine) return false;
+  if (syncing) {
+    syncAgain = true; // run once more as soon as the current sync finishes
     return false;
+  }
+  syncing = true;
+  let ok = true;
+  try {
+    do {
+      syncAgain = false;
+      await pushChanges();
+      await uploadMedia();
+      await pull();
+    } while (syncAgain && navigator.onLine);
+  } catch {
+    ok = false;
   } finally {
     syncing = false;
     emit();
   }
+  return ok;
 }
 
 /** Submit needs a connection: everything must be on the server first. */

@@ -175,7 +175,7 @@ export default function Capture() {
         open={!!editing}
         inspectionId={id}
         finding={editing === "new" ? null : editing}
-        media={editing && editing !== "new" ? media.filter((m) => m.finding_id === editing.id) : []}
+        allMedia={media}
         urls={urls}
         assets={assets.map((a) => ({ id: a.id, label: `${a.type}${a.location ? ` — ${a.location}` : ""}` }))}
         onClose={() => setEditing(null)}
@@ -188,7 +188,7 @@ function FindingSheet({
   open,
   inspectionId,
   finding,
-  media,
+  allMedia,
   urls,
   assets,
   onClose,
@@ -196,7 +196,7 @@ function FindingSheet({
   open: boolean;
   inspectionId: string;
   finding: Finding | null;
-  media: QueuedMedia[];
+  allMedia: QueuedMedia[];
   urls: Map<string, string>;
   assets: { id: string; label: string }[];
   onClose: () => void;
@@ -210,8 +210,8 @@ function FindingSheet({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const photoRef = useRef<HTMLInputElement>(null);
-  const [localMediaList, setLocalMediaList] = useState<QueuedMedia[]>(media);
-  useEffect(() => setLocalMediaList(media), [media]);
+  // media of this finding, including items added a moment ago (the parent re-reads storage on every change)
+  const localMediaList = findingId ? allMedia.filter((m) => m.finding_id === findingId) : [];
 
   useEffect(() => {
     if (!rec) return;

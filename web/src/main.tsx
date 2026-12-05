@@ -64,7 +64,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/inspections/:id" element={<Protected perm="inspection.view_all"><InspectionReview /></Protected>} />
                 <Route path="/quotes" element={<Protected perm="quote.view"><Quotes /></Protected>} />
                 <Route path="/quotes/:id" element={<Protected perm="quote.view"><QuoteDetail /></Protected>} />
-                <Route path="/customers" element={<Protected perm="customer.view"><Customers /></Protected>} />
+                <Route path="/customers" element={<Protected perm="inspection.view_all"><Customers /></Protected>} />
                 <Route path="/prices" element={<Protected perm="price.view"><PriceList /></Protected>} />
                 <Route path="/users" element={<Protected perm="user.manage"><UsersPage /></Protected>} />
                 <Route path="/settings" element={<Protected perm="settings.manage"><SettingsPage /></Protected>} />

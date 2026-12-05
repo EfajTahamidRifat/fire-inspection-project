@@ -37,7 +37,9 @@ export default function SettingsPage() {
   const { busy, error, run } = useAction();
   const [f, setF] = useState<CompanySettings | null>(null);
   const logoRef = useRef<HTMLInputElement>(null);
-  useEffect(() => setF(s.data), [s.data]);
+  useEffect(() => {
+    if (s.data && !f) setF(s.data);
+  }, [s.data, f]);
 
   if (!f) return <Spinner />;
   const set = <K extends keyof CompanySettings>(k: K, v: CompanySettings[K]) => setF((x) => (x ? { ...x, [k]: v } : x));
@@ -53,6 +55,7 @@ export default function SettingsPage() {
         tax_rate: String(Number(body.tax_rate) || 0),
       });
       s.setData(r);
+      setF(r);
       reloadBranding();
       toast("Settings saved");
     });
@@ -61,7 +64,10 @@ export default function SettingsPage() {
     run("logo", async () => {
       const form = new FormData();
       form.append("file", file);
-      s.setData(await upload<CompanySettings>("/settings/logo", form));
+      const r = await upload<CompanySettings>("/settings/logo", form);
+      // keep any unsaved edits in the form; only the logo changed on the server
+      s.setData((prev) => (prev ? { ...prev, logo_key: r.logo_key } : r));
+      setF((prev) => (prev ? { ...prev, logo_key: r.logo_key } : r));
       reloadBranding();
       toast("Logo updated");
     });

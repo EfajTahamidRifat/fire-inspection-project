@@ -85,9 +85,24 @@ Use it on a demo server for sales calls.
 ## Tests
 
 ```bash
-cd backend && pytest -q      # 62 tests (needs Postgres: app_test database)
+cd backend && pytest -q      # 62 API tests (needs Postgres: app_test database)
 cd web && npm run build      # type-check + build
+./e2e.sh                     # 39 browser tests against the full running stack
 ```
+
+`./e2e.sh` starts everything (API, worker, S3 stand-in, built web app), resets the demo data
+for each test file, and drives Chrome through every role:
+
+| Spec | What it proves |
+|---|---|
+| `01-auth` | wrong password message, no account probing, each role's home page, session survives reload, logout, lockout after 5 attempts |
+| `02-roles` | exact menu per role, technicians and office blocked from pages they shouldn't open, viewer is read-only, cost visibility toggle |
+| `03-office-review` | AI draft with flags and confidence, PDF preview, approval blocked until flagged findings are checked, editing updates the quote, report + quote emailed with PDFs and the approval link, sent quotes locked, revisions |
+| `04-technician` | phone screen: start job, photo + recorded voice note, **no signal: keeps capturing, survives a reload**, syncs when back online, submits, office gets the AI draft with photos and voice note |
+| `05-customer` | approve from the email link (name recorded in audit log), decline, tampered link rejected, customer-portal login sees only their own quotes |
+| `06-owner-admin` | add a technician and schedule them a job, disabling locks someone out immediately, price list import with bad rows, rebranding (name, colour, logo), support-access switch, office adds customer → site → equipment → schedules |
+
+CI runs all three on every push.
 
 The backend tests cover every role's permissions, the full job from scheduling to customer
 acceptance, AI guardrails (invented price codes, provider outages), offline sync, quote

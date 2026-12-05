@@ -14,12 +14,27 @@ const fallback: Branding = {
 const BrandingContext = createContext<{ branding: Branding; reload: () => void }>({ branding: fallback, reload: () => {} });
 
 export function BrandingProvider({ children }: { children: ReactNode }) {
-  const [branding, setBranding] = useState<Branding>(fallback);
+  const [branding, setBranding] = useState<Branding>(() => {
+    try {
+      return { ...fallback, ...JSON.parse(localStorage.getItem("fis.branding") ?? "{}"), logo_url: null };
+    } catch {
+      return fallback;
+    }
+  });
 
   const reload = useCallback(() => {
     api<Branding>("/public/branding", { auth: false })
-      .then(setBranding)
-      .catch(() => setBranding(fallback));
+      .then((b) => {
+        setBranding(b);
+        try {
+          localStorage.setItem("fis.branding", JSON.stringify({ ...b, logo_url: null })); // logo links expire
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {
+        /* offline: keep the remembered branding */
+      });
   }, []);
 
   useEffect(reload, [reload]);

@@ -23,21 +23,34 @@ export function onSessionEnded(fn: () => void) {
   onLoggedOut = fn;
 }
 
-export async function refreshSession(): Promise<boolean> {
-  if (!refreshing) {
-    refreshing = (async () => {
+export type RefreshResult = "ok" | "unauthorized" | "offline";
+let refreshingDetailed: Promise<RefreshResult> | null = null;
+
+/** Like refreshSession, but tells "not logged in" apart from "can't reach the server". */
+export function refreshSessionDetailed(): Promise<RefreshResult> {
+  if (!refreshingDetailed) {
+    refreshingDetailed = (async (): Promise<RefreshResult> => {
       try {
         const r = await fetch(`${BASE}/auth/refresh`, { method: "POST", credentials: "same-origin" });
-        if (!r.ok) return false;
+        if (r.status === 401 || r.status === 403) return "unauthorized";
+        if (!r.ok) return "offline";
         const body = await r.json();
         accessToken = body.access_token;
-        return true;
+        return "ok";
       } catch {
-        return false;
+        return "offline";
       } finally {
-        setTimeout(() => (refreshing = null), 0);
+        setTimeout(() => (refreshingDetailed = null), 0);
       }
     })();
+  }
+  return refreshingDetailed;
+}
+
+export async function refreshSession(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = refreshSessionDetailed().then((r) => r === "ok");
+    refreshing.finally(() => setTimeout(() => (refreshing = null), 0));
   }
   return refreshing;
 }
@@ -75,8 +88,9 @@ export async function api<T = unknown>(
     credentials: "same-origin",
   });
   if (res.status === 401 && options.auth !== false && !retried && !path.startsWith("/auth/")) {
-    if (await refreshSession()) return api<T>(path, options, true);
-    onLoggedOut?.();
+    const r = await refreshSessionDetailed();
+    if (r === "ok") return api<T>(path, options, true);
+    if (r === "unauthorized") onLoggedOut?.();
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);

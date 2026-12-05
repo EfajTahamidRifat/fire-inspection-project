@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, onSessionEnded, refreshSession, setAccessToken } from "./api";
+import { api, onSessionEnded, refreshSessionDetailed, setAccessToken } from "./api";
 import type { User } from "./types";
 
 interface AuthState {
@@ -12,6 +12,27 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+
+// Who was last logged in on this device (name, role, permissions — no tokens).
+// Lets a technician reopen the app with no signal and get back to their saved work;
+// the server re-checks the session as soon as the phone is online again.
+const CACHE_KEY = "fis.session";
+type Cached = { user: User; permissions: string[] };
+const readCache = (): Cached | null => {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+};
+const writeCache = (c: Cached | null) => {
+  try {
+    if (c) localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+    else localStorage.removeItem(CACHE_KEY);
+  } catch {
+    /* storage unavailable: offline reopen just won't work */
+  }
+};
 
 interface LoginResponse {
   access_token: string;
@@ -28,24 +49,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(null);
     setUser(null);
     setPermissions(new Set());
+    writeCache(null);
+  }, []);
+
+  const apply = useCallback((u: User, perms: string[]) => {
+    setUser(u);
+    setPermissions(new Set(perms));
+    writeCache({ user: u, permissions: perms });
   }, []);
 
   useEffect(() => {
     onSessionEnded(clear);
     (async () => {
       // Restore the session from the refresh cookie on page load.
-      if (await refreshSession()) {
+      const r = await refreshSessionDetailed();
+      if (r === "ok") {
         try {
           const me = await api<{ user: User; permissions: string[] }>("/auth/me");
-          setUser(me.user);
-          setPermissions(new Set(me.permissions));
+          apply(me.user, me.permissions);
         } catch {
-          clear();
+          const cached = readCache();
+          if (cached && !navigator.onLine) apply(cached.user, cached.permissions);
+          else clear();
         }
+      } else if (r === "offline") {
+        const cached = readCache();
+        if (cached) apply(cached.user, cached.permissions);
+      } else {
+        clear();
       }
       setReady(true);
     })();
-  }, [clear]);
+  }, [clear, apply]);
 
   const login = useCallback(async (email: string, password: string) => {
     const r = await api<LoginResponse>("/auth/login", {
@@ -54,9 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       auth: false,
     });
     setAccessToken(r.access_token);
-    setUser(r.user);
-    setPermissions(new Set(r.permissions));
-  }, []);
+    apply(r.user, r.permissions);
+  }, [apply]);
 
   const logout = useCallback(async () => {
     try {
