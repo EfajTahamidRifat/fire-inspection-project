@@ -56,4 +56,5 @@ jobs:
         run: ./e2e.sh
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: e2e-report, path: "web/e2e-report\nweb/test-results" }
+        continue-on-error: true   # don't fail the run if the account's artifact quota is full
+        with: { name: e2e-report, path: "web/e2e-report\nweb/test-results", retention-days: 3 }

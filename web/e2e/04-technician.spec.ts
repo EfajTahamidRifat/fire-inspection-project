@@ -97,7 +97,8 @@ test("office receives the AI draft with both findings, photos and the voice note
   const row = office.getByRole("link", { name: "Riverside Apartments" });
   await expect(row).toBeVisible();
   await row.click();
-  await expect(office.getByText("Ready for review")).toBeVisible({ timeout: 30_000 });
+  await office.waitForURL(/\/inspections\/[^/?]+$/);
+  await expect(office.getByText("Ready for review").first()).toBeVisible({ timeout: 30_000 });
   await expect(office.getByText("Findings (2)")).toBeVisible();
   await expect(office.getByAltText("Inspection photo")).toHaveCount(2);
   await expect(office.getByText(/transcript unavailable in fake mode|Transcribing/)).toHaveCount(1);

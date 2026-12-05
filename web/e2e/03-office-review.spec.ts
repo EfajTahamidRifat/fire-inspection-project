@@ -27,13 +27,14 @@ test("AI draft shows severities, confidence and flags", async () => {
 });
 
 test("report preview PDF opens", async () => {
+  // Headless Chrome may download the PDF instead of showing it, so catch the request itself
+  const req = page.context().waitForEvent("request", (r) => /documents\/previews\/.+\.pdf/.test(r.url()));
   const popup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Preview PDF" }).click();
-  const pdf = await popup;
-  await pdf.waitForURL(/documents\/previews\/.+\.pdf/);
-  const res = await pdf.request.get(pdf.url());
+  const url = (await req).url();
+  const res = await page.request.get(url);
   expect((await res.body()).subarray(0, 5).toString()).toBe("%PDF-");
-  await pdf.close();
+  await (await popup).close().catch(() => {});
 });
 
 test("approval is blocked until every flagged finding is checked", async () => {
