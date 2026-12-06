@@ -168,6 +168,7 @@ export interface Quote {
   subtotal: string;
   tax: string;
   total: string;
+  currency: string;
   valid_until: string | null;
   approved_at: string | null;
   sent_at: string | null;

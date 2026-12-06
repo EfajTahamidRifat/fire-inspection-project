@@ -1,3 +1,4 @@
+import { COMMON_CURRENCIES, CURRENCIES, currencyLabel } from "../currencies";
 import { Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { patch, upload } from "../api";
@@ -102,12 +103,19 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="Quotes" desc="Defaults for every repair quote.">
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Currency">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="col-span-2">
+          <Field label="Currency" hint="For new quotes and the price list. Quotes already made keep their currency.">
             <Select value={f.currency} onChange={(e) => set("currency", e.target.value)}>
-              {["USD", "AUD", "GBP", "CAD", "NZD", "EUR"].map((c) => <option key={c}>{c}</option>)}
+              <optgroup label="Common">
+                {COMMON_CURRENCIES.map((c) => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+              </optgroup>
+              <optgroup label="All currencies">
+                {CURRENCIES.filter((c) => !COMMON_CURRENCIES.includes(c)).map((c) => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+              </optgroup>
             </Select>
           </Field>
+          </div>
           <Field label="Tax rate (%)"><Input type="number" step="0.01" min="0" max="100" value={Math.round(Number(f.tax_rate) * 10000) / 100} onChange={(e) => set("tax_rate", String(Number(e.target.value) / 100))} /></Field>
           <Field label="Valid for (days)"><Input type="number" min="1" max="365" value={f.quote_valid_days} onChange={(e) => set("quote_valid_days", Number(e.target.value))} /></Field>
         </div>

@@ -98,7 +98,7 @@ def send_quote(quote_id: str) -> None:
         customer = db.get(Customer, quote.customer_id)
         link = quote_link(quote)
         pdf = documents.store_quote_pdf(db, quote, accept_url=link)
-        money = documents._money_fmt(company.currency)
+        money = documents._money_fmt(quote.currency)
         body = (
             f"<p>Hi {escape(customer.contact_name or customer.name)},</p>"
             f"<p>Following our inspection of <strong>{escape(site.name)}</strong>, here is our quote for the recommended repairs.</p>"

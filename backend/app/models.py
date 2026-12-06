@@ -231,6 +231,7 @@ class Quote(TimestampMixin, Base):
     number: Mapped[str] = mapped_column(String(40), index=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(16), default=QuoteStatus.draft.value, index=True)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")  # fixed when the quote is created
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
     tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))

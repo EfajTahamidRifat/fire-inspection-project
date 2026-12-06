@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app import currencies
 from app.models import Role, Severity
 from app.security import MIN_PASSWORD_LENGTH
 
@@ -124,6 +125,17 @@ class SettingsUpdate(BaseModel):
     quote_valid_days: int | None = Field(default=None, ge=1, le=365)
     tax_rate: Decimal | None = Field(default=None, ge=0, le=1)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
+
+    @field_validator("currency")
+    @classmethod
+    def _known_currency(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = v.upper()
+        if not currencies.is_valid(v):
+            raise ValueError("Unknown currency code")
+        return v
+
     technicians_see_prices: bool | None = None
     office_sees_margins: bool | None = None
     platform_admin_allowed: bool | None = None
@@ -369,6 +381,7 @@ class QuoteOut(ORM):
     subtotal: Decimal
     tax: Decimal
     total: Decimal
+    currency: str
     valid_until: date | None
     approved_at: datetime | None
     sent_at: datetime | None

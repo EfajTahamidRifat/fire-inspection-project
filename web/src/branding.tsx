@@ -52,8 +52,23 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
 export const useBranding = () => useContext(BrandingContext);
 
+const formatters = new Map<string, Intl.NumberFormat>();
+function formatter(currency: string) {
+  let f = formatters.get(currency);
+  if (!f) {
+    try {
+      f = new Intl.NumberFormat(undefined, { style: "currency", currency });
+    } catch {
+      f = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    formatters.set(currency, f);
+  }
+  return f;
+}
+
+/** money(v) formats in the company currency; money(v, quote.currency) in a quote's own currency. */
 export function useMoney() {
   const { branding } = useBranding();
-  const fmt = new Intl.NumberFormat(undefined, { style: "currency", currency: branding.currency || "USD" });
-  return (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : fmt.format(Number(v)));
+  return (v: string | number | null | undefined, currency?: string) =>
+    v === null || v === undefined || v === "" ? "—" : formatter(currency || branding.currency || "USD").format(Number(v));
 }

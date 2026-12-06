@@ -76,7 +76,7 @@ export default function Quotes() {
                   <td className="hidden px-4 py-3 text-gray-600 md:table-cell">
                     {fmtDate(q.sent_at)} {stale(q) && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-700">7+ days</span>}
                   </td>
-                  <td className="tabular px-4 py-3 text-right font-medium">{money(q.total)}</td>
+                  <td className="tabular px-4 py-3 text-right font-medium">{money(q.total, q.currency)}</td>
                   <td className="px-4 py-3"><QuoteBadge status={q.status} /></td>
                 </tr>
               ))}

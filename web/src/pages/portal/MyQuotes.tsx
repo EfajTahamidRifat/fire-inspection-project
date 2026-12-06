@@ -31,7 +31,7 @@ export default function MyQuotes() {
               tax={q.tax}
               total={q.total}
               validUntil={q.valid_until}
-              money={money}
+              money={(v) => money(v, q.currency)}
               onPdf={() => run("pdf", () => openSignedUrl(`/quotes/${q.id}/pdf`))}
               onDecide={async (accept) => {
                 await run("decide", async () => {

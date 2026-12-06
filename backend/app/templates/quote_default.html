@@ -19,7 +19,7 @@
 <table class="totals">
   <tr><td>Subtotal</td><td class="num">{{ money(quote.subtotal) }}</td></tr>
   <tr><td>Tax{% if tax_pct %} ({{ tax_pct }}%){% endif %}</td><td class="num">{{ money(quote.tax) }}</td></tr>
-  <tr class="grand"><td>Total ({{ company.currency }})</td><td class="num">{{ money(quote.total) }}</td></tr>
+  <tr class="grand"><td>Total ({{ quote.currency }})</td><td class="num">{{ money(quote.total) }}</td></tr>
 </table>
 {% if company.quote_terms %}<h2>Terms</h2><div class="small">{{ company.quote_terms|e|replace("\n", "<br>"|safe) }}</div>{% endif %}
 {% if accept_url %}<div class="accept"><a href="{{ accept_url }}">Approve this quote online →</a><div class="url">{{ accept_url }}</div></div>{% endif %}

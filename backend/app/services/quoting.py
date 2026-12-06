@@ -45,6 +45,7 @@ def build_draft_quote(db: Session, insp: Inspection) -> Quote:
             inspection_id=insp.id,
             customer_id=site.customer_id,
             number=next_quote_number(db),
+            currency=company.currency,
             valid_until=(utcnow() + timedelta(days=company.quote_valid_days)).date(),
         )
         db.add(quote)
@@ -52,6 +53,7 @@ def build_draft_quote(db: Session, insp: Inspection) -> Quote:
     else:
         for line in list(quote.lines):
             db.delete(line)
+        quote.currency = company.currency  # a draft is re-priced from today's price list
         db.flush()
         db.refresh(quote)
 
@@ -95,6 +97,7 @@ def new_version(db: Session, quote: Quote) -> Quote:
         customer_id=quote.customer_id,
         number=quote.number,
         version=(latest or 1) + 1,
+        currency=quote.currency,  # the copied lines are priced in it
         valid_until=quote.valid_until,
     )
     db.add(copy)

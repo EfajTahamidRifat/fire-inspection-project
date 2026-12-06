@@ -11,7 +11,7 @@ from jinja2 import Environment, FileSystemLoader, TemplateNotFound, select_autoe
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import storage
+from app import currencies, storage
 from app.deps import get_company
 from app.models import Customer, Inspection, Media, Quote, Report, Site, User
 
@@ -53,12 +53,7 @@ def _logo(company) -> str | None:
 
 
 def _money_fmt(currency: str):
-    symbol = {"USD": "$", "AUD": "$", "CAD": "$", "NZD": "$", "GBP": "£", "EUR": "€"}.get(currency, "")
-
-    def money(v) -> str:
-        return f"{symbol}{Decimal(v):,.2f}"
-
-    return money
+    return currencies.money_formatter(currency)
 
 
 def _qty(v) -> str:
@@ -124,7 +119,7 @@ def render_quote_pdf(db: Session, quote: Quote, accept_url: str | None = None) -
         site=site,
         customer=customer,
         issued_on=(quote.sent_at or quote.approved_at or quote.created_at).date().isoformat() if quote.created_at else date.today().isoformat(),
-        money=_money_fmt(company.currency),
+        money=_money_fmt(quote.currency),
         qty=_qty,
         tax_pct=f"{tax_pct:f}" if tax_pct else None,
         accept_url=accept_url,

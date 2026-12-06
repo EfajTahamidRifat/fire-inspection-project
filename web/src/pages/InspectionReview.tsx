@@ -249,7 +249,7 @@ export default function InspectionReview() {
                       {q.number} <span className="text-gray-400">v{q.version}</span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className="tabular font-medium">{money(q.total)}</span>
+                      <span className="tabular font-medium">{money(q.total, q.currency)}</span>
                       <QuoteBadge status={q.status} />
                     </span>
                   </Link>

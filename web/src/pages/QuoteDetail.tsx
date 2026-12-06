@@ -98,8 +98,8 @@ export default function QuoteDetail() {
               <tr key={l.id}>
                 <td className="px-4 py-3">{l.description}</td>
                 <td className="tabular px-4 py-3 text-right">{Number(l.quantity)}</td>
-                <td className="tabular hidden px-4 py-3 text-right sm:table-cell">{money(l.unit_price)}</td>
-                <td className="tabular px-4 py-3 text-right font-medium">{money(l.line_total)}</td>
+                <td className="tabular hidden px-4 py-3 text-right sm:table-cell">{money(l.unit_price, quote.currency)}</td>
+                <td className="tabular px-4 py-3 text-right font-medium">{money(l.line_total, quote.currency)}</td>
                 {isDraft && can("quote.edit") && (
                   <td className="pr-2 text-right">
                     <button
@@ -121,13 +121,13 @@ export default function QuoteDetail() {
           </tbody>
         </table>
         <div className="flex flex-col items-end gap-1 border-t bg-gray-50 px-4 py-3 text-sm">
-          <div className="flex w-56 justify-between"><span className="text-gray-500">Subtotal</span><span className="tabular">{money(quote.subtotal)}</span></div>
-          <div className="flex w-56 justify-between"><span className="text-gray-500">Tax</span><span className="tabular">{money(quote.tax)}</span></div>
-          <div className="flex w-56 justify-between text-base font-semibold"><span>Total</span><span className="tabular">{money(quote.total)}</span></div>
+          <div className="flex w-56 justify-between"><span className="text-gray-500">Subtotal</span><span className="tabular">{money(quote.subtotal, quote.currency)}</span></div>
+          <div className="flex w-56 justify-between"><span className="text-gray-500">Tax</span><span className="tabular">{money(quote.tax, quote.currency)}</span></div>
+          <div className="flex w-56 justify-between text-base font-semibold"><span>Total</span><span className="tabular">{money(quote.total, quote.currency)}</span></div>
           {quote.cost_total && (
             <div className="flex w-56 justify-between text-xs text-emerald-700">
               <span>Margin</span>
-              <span className="tabular">{money(Number(quote.subtotal) - Number(quote.cost_total))}</span>
+              <span className="tabular">{money(Number(quote.subtotal) - Number(quote.cost_total), quote.currency)}</span>
             </div>
           )}
         </div>
