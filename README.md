@@ -5,9 +5,9 @@ A technician captures photos and voice notes on site, even with no signal. The A
 report and a priced quote. The office reviews, approves and emails it the same day, and the
 customer approves the quote from a link.
 
-**Status:** v0.3, full stack. Backend, web app (office, technician phone app that works
-offline, customer portal), branded PDFs, email sending, follow-up reminders, and Docker
-deployment for one VPS per client.
+**Status:** v0.3, full stack, open source ([AGPL-3.0](#license)). Backend, web app (office,
+technician phone app that works offline, customer portal), branded PDFs, email sending,
+follow-up reminders, any currency, and Docker deployment for one VPS per company.
 
 | Office review | Technician phone (works offline) | Customer approval |
 |---|---|---|
@@ -91,9 +91,9 @@ Use it on a demo server for sales calls.
 ## Tests
 
 ```bash
-cd backend && pytest -q      # 70 API tests (needs Postgres: app_test database)
+cd backend && pytest -q      # 75 API tests (needs Postgres: app_test database)
 cd web && npm run build      # type-check + build
-./e2e.sh                     # 52 browser tests against the full running stack
+./e2e.sh                     # 53 browser tests against the full running stack
 ```
 
 `./e2e.sh` starts everything (API, worker, S3 stand-in, built web app), resets the demo data
@@ -231,3 +231,23 @@ All routes are under `/api/v1`.
 - **documents:** `GET /inspections/{id}/report-pdf`, `GET /quotes/{id}/pdf`
 - **public (no login):** `GET /public/branding`, `GET /public/quotes/{token}`,
   `POST /public/quotes/{token}/decision`, `GET /public/quotes/{token}/pdf`
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run the
+tests, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
+## License
+
+Copyright (C) 2026 Dewan Efaj Tahamid Rifat.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+In short: you can use, change and self-host it for free. If you run a modified version for other
+people over a network, you must offer them your source code too (set `VITE_SOURCE_URL` so the
+login page links to it).
+
+**Need a hosted, branded setup or a licence without the AGPL terms?** Contact
+[efajtahamid@gmail.com](mailto:efajtahamid@gmail.com).

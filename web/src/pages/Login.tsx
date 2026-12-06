@@ -4,6 +4,9 @@ import { homeFor, useAuth } from "../auth";
 import { useBranding } from "../branding";
 import { Button, ErrorBox, Field, Input } from "../components/ui";
 
+// Change VITE_SOURCE_URL if you run a modified copy: the AGPL asks you to offer your changes to its users.
+const SOURCE_URL = import.meta.env.VITE_SOURCE_URL || "https://github.com/EfajTahamidRifat/fire-inspection-demo";
+
 export default function Login() {
   const { user, login } = useAuth();
   const { branding } = useBranding();
@@ -62,6 +65,10 @@ export default function Login() {
             <Link to="/forgot" className="text-gray-500 hover:text-gray-800">Forgot password?</Link>
           </p>
         </form>
+        <p className="mt-6 text-center text-xs text-gray-400">
+          Open source under AGPL-3.0 ·{" "}
+          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="underline hover:text-gray-600">Source code</a>
+        </p>
       </div>
     </div>
   );
